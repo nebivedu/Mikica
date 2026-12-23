@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { create } from '../src/index.js';
 import { createDice } from '../src/rng.js';
 
-const PICKS = ['feed.fish', 'feed.chicken', 'feed.shrimp', 'feed.kibble', 'feed.churu', 'feed.water', 'play.yarn', 'play.mouse', 'play.laser', 'play.feather', 'play.butterfly', 'play.box', 'play.catnip',
+const PICKS = ['feed.fish', 'feed.chicken', 'feed.shrimp', 'feed.kibble', 'feed.churu', 'feed.water', 'play.yarn', 'play.mouse', 'play.laser', 'play.feather', 'play.butterfly', 'play.box', 'play.towel', 'play.catnip',
   'ask.come', 'ask.sit', 'ask.sleep', 'ask.belly', 'ask.zoomies', 'ask.speak', 'ask.gift', 'note', 'tidy', 'size.small', 'size.medium', 'size.large', 'voice.off', 'voice.chatty', 'lang.sl', 'lang.en'];
 
 /** Everything at once and at random: clicks, drags, menus, windows that come and go, screens that change, uneven time. */

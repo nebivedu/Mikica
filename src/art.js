@@ -58,6 +58,22 @@ function box(front) {
   return { w: BOX_W, h, dots };
 }
 
+const TOWEL_W = 66;
+const TOWEL = { light: pack(188, 124, 154), main: pack(160, 94, 128), dark: pack(130, 70, 104), edge: pack(78, 38, 62) };
+/** Her pink towel, folded once: she lies between the back and the low front, so it looks soft. */
+function towel(front) {
+  const h = front ? 5 : 11;
+  const dots = Uint32Array.from({ length: TOWEL_W * h }, (_, at) => {
+    const x = at % TOWEL_W, y = Math.floor(at / TOWEL_W), side = Math.min(x, TOWEL_W - 1 - x);
+    if (side < (y === 0 ? 2 : y === 1 ? 1 : 0)) return 0; // round corners
+    if (side === 0 || y === 0 || y === h - 1 || (y === 1 && side === 1)) return TOWEL.edge;
+    if (y === h - 4) return TOWEL.dark; // the fold
+    if (x > TOWEL_W - 13 && x < TOWEL_W - 8) return x % 2 ? TOWEL.dark : TOWEL.main; // woven band
+    return (x * 5 + y * 7) % 4 === 0 ? TOWEL.light : (x * 3 + y * 5) % 7 === 0 ? TOWEL.dark : TOWEL.main;
+  });
+  return { w: TOWEL_W, h, dots };
+}
+
 export const ART = Object.freeze({
   fish: art(`
     .....kkkkkk........
@@ -314,6 +330,8 @@ export const ART = Object.freeze({
     g`),
   boxBack: box(false),
   boxFront: box(true),
+  towelBack: towel(false),
+  towelFront: towel(true),
   ...Object.fromEntries(Array.from({ length: YARN_FRAMES }, (_, n) => [`yarn${n}`, ball((-n / YARN_FRAMES) * Math.PI * 2)])),
 });
 

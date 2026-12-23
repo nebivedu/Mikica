@@ -2,7 +2,7 @@ import { FLOOR } from './world.js';
 import { sizeOf, VOICES } from './state.js';
 import { HUNGRY, isNight, TIRED } from './needs.js';
 import {
-  boxPlan, catnipPlan, cupPlan, down, eatPlan, effect, FOOD, giftPlan, huntPlan, lickPlan, PREY, stay, walkTo, zoomies,
+  boxPlan, catnipPlan, cupPlan, down, eatPlan, effect, FOOD, giftPlan, huntPlan, lickPlan, PREY, stay, towelPlan, walkTo, zoomies,
 } from './plans.js';
 
 const NOBODY = 240; // seconds without the user after which she keeps quiet and rather sleeps
@@ -60,7 +60,7 @@ export function nextIdea(state, tools) {
   const seen = { ...tools, calm };
   const treat = state.props.find((p) => p.kind === 'churu');
   if (treat) return { name: 'treat', plan: lickPlan(state, treat) };
-  const arriving = state.props.find((p) => p.on === null && (FOOD[p.kind] || ['box', 'catnip'].includes(p.kind)));
+  const arriving = state.props.find((p) => p.on === null && (FOOD[p.kind] || ['box', 'towel', 'catnip'].includes(p.kind)));
   if (arriving) return { name: 'wait', plan: [stay('beg', 0.3, { face: arriving.id })] };
   const food = state.props.find((p) => FOOD[p.kind] && p.left > 0 && reachable(state, p));
   if (food) return { name: 'eat', plan: eatPlan(state, food) };
@@ -72,6 +72,8 @@ export function nextIdea(state, tools) {
   if (prey) return { name: 'hunt', plan: huntPlan(state, prey, tools) };
   const box = state.props.find((p) => p.kind === 'box' && p.on === FLOOR);
   if (box && dice.chance(state.recent.includes('box') ? 0.08 : 0.6)) return { name: 'box', plan: boxPlan(state, box, tools) };
+  const towel = state.props.find((p) => p.kind === 'towel' && p.on === FLOOR);
+  if (towel && dice.chance(state.recent.includes('towel') ? 0.05 : 0.5)) return { name: 'towel', plan: towelPlan(state, towel, dice.between(90, 300)) };
   const idea = dice.weighted(IDEAS.map((item) => ({
     ...item, weight: item.weight(state, seen) * (item.loud && calm ? 0.1 : 1) * (state.recent.includes(item.name) ? 0.25 : 1),
   })));

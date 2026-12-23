@@ -66,6 +66,11 @@ export function boxPlan(state, box, { dice }) {
   ];
 }
 
+/** Kneads the towel until it is just right, then curls up in the middle. */
+export const towelPlan = (state, towel, secs) => [
+  ...down(state, towel.x), { do: 'go', follow: towel.id, pace: 'walk' }, stay('knead', 5), stay('sleep', secs), stay('yawn', 2), stay('bow', 2.9),
+];
+
 export const catnipPlan = (state, catnip) => [
   ...down(state, catnip.x), { do: 'go', follow: catnip.id, gap: 20, pace: 'trot' }, stay('stand', 0.8, { face: catnip.id }), effect('bit', { kind: 'spark' }),
   stay('rub', 2.4), effect('sparks'), stay('belly', 4), effect('sparks'), stay('kick', 1.5), effect('useUp', { id: catnip.id }),

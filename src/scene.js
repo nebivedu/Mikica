@@ -6,7 +6,8 @@ import { mouthAt } from './plans.js';
 import { isEmptyBowl } from './props.js';
 
 const PLACES = new Set(POSE_KEYS.filter((key) => /[XYR]$|^arch$|Length$|Floor$/.test(key) && !/^gaze|^patch|^twitch/.test(key)));
-const TOUCHABLE = new Set(['yarn', 'mouse', 'box', 'note', 'rose', 'leaf', 'fish', 'chicken', 'shrimp', 'kibble', 'water', 'catnip']);
+const BIG = /^(box|towel)/; // things she can be in or on, so she is touched before them
+const TOUCHABLE = new Set(['yarn', 'mouse', 'note', 'rose', 'leaf', 'fish', 'chicken', 'shrimp', 'kibble', 'water', 'catnip']);
 const HELD_Z = 14, NEAR = 3; // dots around small things that still count as touching them
 
 /** Rounded pose: while it stays the same, her picture does not have to be drawn again. */
@@ -61,6 +62,8 @@ export function createScene() {
       case 'feather': return [put('feather', HELD_Z, { anchor: 'middle' }), ...[1, 2, 3, 4, 5, 6].map((n) =>
         sprite(state, `${prop.id}:${n}`, 'stringDot', cursor.x + ((prop.x - cursor.x) * n) / 7, cursor.y + ((prop.y - 5 * size - cursor.y) * n) / 7, HELD_Z - 1, { anchor: 'middle' }))];
       case 'box': return [put('boxBack', 4), sprite(state, `${prop.id}:front`, 'boxFront', prop.x, prop.y, cat.motion === 'box' || cat.motion === 'purrBox' ? 12 : 5)];
+      case 'towel': return [['', 'towelBack', 4], [':front', 'towelFront', 12]] // a little lower than the floor, so her outline stays inside
+        .map(([end, art, z]) => sprite(state, prop.id + end, art, prop.x, prop.y + 2 * size, z));
       case 'kibble': case 'water': return [put(isEmptyBowl(prop) ? `${prop.kind}Empty` : prop.kind, 11)];
       default: return prop.left <= 0 ? [] : [put(picture(prop.kind, { left: prop.left, fromRight: cat.x > prop.x }))];
     }
@@ -96,12 +99,12 @@ export function createScene() {
 
   /** What is under the given point: 'cat', the id of a prop, or null. */
   const hit = (x, y) => {
-    const small = last.find(({ id, x: left, y: top, w, h, scale }) => TOUCHABLE.has(id.split('-')[0]) && !id.startsWith('box')
+    const small = last.find(({ id, x: left, y: top, w, h, scale }) => TOUCHABLE.has(id.split('-')[0])
       && x >= left - NEAR * scale && x <= left + (w + NEAR) * scale && y >= top - NEAR * scale && y <= top + (h + NEAR) * scale);
     if (small) return small;
     const her = last.find(({ id }) => id === 'cat');
     if (her && onCat(her, x, y)) return her;
-    return last.find(({ id, x: left, y: top, w, h, scale }) => id.startsWith('box') && x >= left && x <= left + w * scale && y >= top && y <= top + h * scale) ?? null;
+    return last.find(({ id, x: left, y: top, w, h, scale }) => BIG.test(id) && x >= left && x <= left + w * scale && y >= top && y <= top + h * scale) ?? null;
   };
 
   return { sprites, pixels, hit };

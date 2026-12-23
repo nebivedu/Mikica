@@ -11,6 +11,7 @@ const wanted = [
   ['play.yarn', (s) => s.motion === 'leap'], ['play.feather', (s) => s.motion === 'bat'], ['play.butterfly', (s) => s.motion === 'nose'],
   ['ask.gift', (s) => s.doing === 'gift' && s.motion === 'run' && s.x > 300 && s.x < 900], ['play.catnip', (s) => s.motion === 'kick'], ['ask.sleep', (s) => s.motion === 'sleep'],
   ['', (s) => s.motion === 'push'], ['', (s) => s.motion === 'perch'], ['', (s) => s.doing === 'loveYou'],
+  ['play.towel', (s) => s.doing === 'towel' && s.motion === 'knead'], ['play.towel', (s) => s.doing === 'towel' && s.motion === 'sleep'], ['', (s) => s.motion === 'belly'], ['', (s) => s.motion === 'yawn'],
 ];
 const images = wanted.map(([pick, ready], n) => {
   const cat = create({ world, seed: 40 + n });

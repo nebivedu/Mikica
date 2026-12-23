@@ -1,6 +1,6 @@
 import { clamp } from './raster.js';
 import { addProp, bodyPoint, dropProp, need, play, propOf, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
-import { effect, FOOD, giftPlan, greetPlan, HELD, stay, walkTo, zoomies } from './plans.js';
+import { effect, FOOD, giftPlan, greetPlan, HELD, stay, towelPlan, walkTo, zoomies } from './plans.js';
 import { hearts, interrupt } from './acts.js';
 import { MOUSE_FUEL } from './props.js';
 import { FLOOR } from './world.js';
@@ -109,7 +109,7 @@ function choose(state, id, tools) {
   const x = clamp(state.cursor.x, 40 * size, world.w - 40 * size), y = clamp(state.cursor.y, world.top + 30, world.floor - 60 * size);
   const free = ['held', 'fall'].includes(state.doing) ? state : interrupt(state, 'notice', [stay(state.cat.motion === 'sleep' ? 'yawn' : 'sit', state.cat.motion === 'sleep' ? 1.6 : 0.3)]);
   if (group === 'feed' && (Object.hasOwn(FOOD, name) || name === 'churu')) return offer(free, name, x, y);
-  if (group === 'play' && ['yarn', 'mouse', 'laser', 'feather', 'butterfly', 'box', 'catnip'].includes(name)) return offer(free, name, x, y);
+  if (group === 'play' && ['yarn', 'mouse', 'laser', 'feather', 'butterfly', 'box', 'towel', 'catnip'].includes(name)) return offer(free, name, x, y);
   if (group === 'ask' && Object.hasOwn(ASK, name)) return state.cat.on === null || state.grip ? state : interrupt(state, name, ASK[name](state, tools));
   if (group === 'size' && Object.hasOwn(SIZES, name)) return { ...state, settings: { ...state.settings, size: name } };
   if (group === 'voice' && Object.hasOwn(VOICES, name)) return { ...state, settings: { ...state.settings, voice: name }, nextMeow: state.clock + (VOICES[name]?.[0] ?? 0) };
@@ -123,7 +123,7 @@ function choose(state, id, tools) {
 function offer(state, kind, x, y) {
   const had = state.props.some((prop) => prop.kind === kind);
   const others = { ...state, props: state.props.filter((prop) => prop.kind !== kind && !(HELD.includes(kind) && HELD.includes(prop.kind))) };
-  if (had && (HELD.includes(kind) || kind === 'box')) return others;
+  if (had && (HELD.includes(kind) || kind === 'box' || kind === 'towel')) return others;
   const extra = kind === 'mouse' ? { fuel: MOUSE_FUEL, heading: x > state.cat.x ? 1 : -1 } : {};
   return play(addProp(others, kind, x, y, extra), 'chirp', 0.4);
 }
@@ -131,7 +131,10 @@ function offer(state, kind, x, y) {
 const ASK = {
   come: (state) => greetPlan(state, state.cursor.x),
   sit: () => [stay('sit', 25, { face: 'cursor' })],
-  sleep: () => [stay('yawn', 2), stay('knead', 3), stay('sleep', 900), stay('yawn', 2), stay('bow', 2.9)],
+  sleep: (state) => {
+    const towel = state.props.find((prop) => prop.kind === 'towel' && prop.on === FLOOR);
+    return towel ? [stay('yawn', 2), ...towelPlan(state, towel, 900)] : [stay('yawn', 2), stay('knead', 3), stay('sleep', 900), stay('yawn', 2), stay('bow', 2.9)];
+  },
   belly: (state) => [...walkTo(state, state.cat.x), stay('flop', 1), stay('belly', 9), stay('flop', 3)],
   zoomies: (state) => zoomies(state, 6),
   speak: () => [effect('meow'), stay('meow', 0.9, { face: 'cursor' }), stay('sit', 2, { face: 'cursor' })],

@@ -27,7 +27,7 @@ test('she pushes a cup off a window, it breaks and the pieces are swept away', (
 
 test('every sprite has pixels of the right size and real coordinates', () => {
   const cat = create({ world: raw(), seed: 2 });
-  for (const id of ['feed.fish', 'feed.churu', 'feed.kibble', 'feed.water', 'play.yarn', 'play.mouse', 'play.box', 'play.catnip', 'play.feather', 'play.laser', 'play.butterfly', 'ask.gift']) {
+  for (const id of ['feed.fish', 'feed.churu', 'feed.kibble', 'feed.water', 'play.yarn', 'play.mouse', 'play.box', 'play.towel', 'play.catnip', 'play.feather', 'play.laser', 'play.butterfly', 'ask.gift']) {
     cat.choose(id);
     for (let n = 0; n < 200; n++) {
       for (const { art, w, h, x, y, opacity, scale } of cat.tick(raw({ cursor: { x: 600 + n, y: 700 } }), 1 / 30).sprites) {
@@ -72,4 +72,17 @@ test('own notes replace the built in ones, silence means silence, and saving sur
   for (let n = 0; n < 60; n++) assert.equal(cat.tick(raw(), 0.03).sounds.length, 0);
   const again = create({ world: raw(), seed: 2, saved: cat.save(100), now: 100, lang: 'sl' });
   assert.ok(again.menu().some((item) => item.items?.some(({ id, checked }) => id === 'voice.off' && checked)));
+});
+
+test('a click on her while she lies on her towel is for her, beside her for the towel', () => {
+  const cat = create({ world: { w: 1440, h: 900, floor: 830 }, seed: 3 });
+  const world = { w: 1440, h: 900, floor: 830, cursor: { x: 700, y: 300 }, away: 10, hour: 14 };
+  cat.choose('play.towel');
+  let frame = cat.tick(world, 1 / 30);
+  for (let n = 0; n < 9000 && !(cat.status().doing === 'towel' && cat.status().motion === 'sleep'); n++) frame = cat.tick(world, 1 / 30);
+  for (let n = 0; n < 60; n++) frame = cat.tick(world, 1 / 30);
+  const { x, y } = cat.status(), towel = frame.sprites.find(({ id }) => id.startsWith('towel'));
+  assert.equal(cat.hit(x, y - 12).id, 'cat');
+  const ends = [towel.x + 3, towel.x + towel.w * towel.scale - 3].map((at) => cat.hit(at, y - 2)?.id);
+  assert.ok(ends.some((id) => id?.startsWith('towel')), `${ends}`);
 });

@@ -5,7 +5,7 @@ import { EYE, eyeDots } from './eyes.js';
 export const CAT_W = 124, CAT_H = 104, CAT_X = 62, CAT_GROUND = 80;
 export const HEAD_RX = 13.5, HEAD_RY = 11.4;
 const HEAD_UNIT = HEAD_RX / 0.84;
-const PART = { tail: 1, farLeg: 2, body: 3, nearLeg: 4, ear: 5, inner: 6, head: 7, patch: 8, paw: 9, farPaw: 10 };
+const PART = { tail: 1, farLeg: 2, body: 3, nearLeg: 4, ear: 5, inner: 6, head: 7, paw: 9, farPaw: 10 };
 const SEAMED = new Set([PART.head, PART.nearLeg, PART.tail, PART.paw, PART.farPaw]);
 
 export const createCatCanvas = () => createCanvas(CAT_W, CAT_H, CAT_X, CAT_GROUND);
@@ -84,18 +84,24 @@ function drawBody(canvas, pose, place) {
   drawTube(canvas, breathing, PART.body, furShader());
 }
 
-/** The white spot on her chest, only where the body is not covered. */
-function drawPatch(canvas, pose, place) {
+/** The few white hairs on her chest: W is white, o a single hair with black ones around it. */
+const TUFT = [
+  '..oo...',
+  '.oWWWo.',
+  'oWWWWo.',
+  '.WWWWW.',
+  '.oWWoWo',
+  'o.oW.o.',
+  '...o..o',
+];
+
+/** Drawn only where nothing covers her body. */
+function drawTuft(canvas, pose, place) {
   const [px, py] = place(pose.chestX + pose.chestR * pose.patchX, pose.chestY + pose.patchY);
-  for (let y = -6; y <= 6; y++) {
-    for (let x = -5; x <= 5; x++) {
-      const tuft = 0.16 * Math.sin(5 * x + 3 * y);
-      if (Math.hypot(x / 4.2, y / 5) > 1 + tuft) continue;
-      const at = dotAt(canvas, px + x, py + y);
-      if (at < 0 || canvas.part[at] !== PART.body) continue;
-      canvas.color[at] = COAT.patch[Math.sin(2 * x - 1.3 * y) > -0.2 ? 1 : 0];
-    }
-  }
+  TUFT.forEach((row, n) => [...row].forEach((hair, x) => {
+    const at = dotAt(canvas, px + x - 3, py + 3 - n);
+    if (hair !== '.' && at >= 0 && canvas.part[at] === PART.body) canvas.color[at] = COAT.tuft[hair];
+  }));
 }
 
 export function headAt(pose) {
@@ -235,7 +241,7 @@ function drawWhiskers(canvas, pose, frame) {
     for (const n of [0, 1]) {
       const droop = 0.12 * side * (n ? -1 : 1) + pose.whiskers * side;
       const from = frame.onHead(side * HEAD_RX * 0.98, -2 - 3.4 * n + pose.nod * 6);
-      const to = frame.onHead(side * (HEAD_RX + 7.5), -1.5 - 4.6 * n + pose.nod * 6 + side * droop * 8);
+      const to = frame.onHead(side * (HEAD_RX + 9.5), -1.5 - 5 * n + pose.nod * 6 + side * droop * 8);
       drawLine(canvas, ...from, ...to, COAT.whisker, outside);
     }
   }
@@ -261,7 +267,7 @@ export function drawCat(canvas, pose) {
   leg('farHind');
   leg('farFront');
   drawBody(canvas, pose, place);
-  drawPatch(canvas, pose, place);
+  drawTuft(canvas, pose, place);
   // pawsUp 1 brings the front paw before her face, 2 the hind one.
   const [frontUp, hindUp] = [pose.pawsUp > 0.5 && pose.pawsUp < 1.5, pose.pawsUp >= 1.5];
   if (!hindUp) leg('nearHind');

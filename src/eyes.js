@@ -1,6 +1,6 @@
 import { clamp, lerp, mixRgb, pack } from './raster.js';
 
-const RIM = [150, 84, 14], AMBER = [255, 158, 28], YELLOW = [255, 220, 70], GLOW = [240, 255, 150];
+const RIM = [104, 98, 26], GOLD = [190, 176, 78], LIME = [210, 208, 108], GLOW = [230, 236, 160]; // yellow green, paler around the pupil
 const PUPIL = [6, 5, 10], SHINE = pack(255, 255, 255);
 const NARROW = [0.2, 0.74], ROUND = [0.6, 0.72]; // half size of the pupil, slit and wide open
 const FINE = 4;      // samples per dot, each way
@@ -13,10 +13,10 @@ function eyeColor(u, v, center, pupil) {
   const du = u - center[0], dv = v - center[1];
   if (Math.abs(du / pupil[0]) ** 3 + Math.abs(dv / pupil[1]) ** 3 < 1) return PUPIL;
   const f = clamp((Math.hypot(du, dv) - 0.25) / 0.85, 0, 1);
-  const base = f < 0.35 ? mixRgb(GLOW, YELLOW, f / 0.35) : mixRgb(YELLOW, AMBER, (f - 0.35) / 0.65);
+  const base = f < 0.35 ? mixRgb(GLOW, LIME, f / 0.35) : mixRgb(LIME, GOLD, (f - 0.35) / 0.65);
   const angle = Math.atan2(dv, du);
   const ray = Math.sin(13 * angle) * Math.sin(5 * angle + 1);
-  const lined = mixRgb(base, ray < 0 ? AMBER : GLOW, 0.3 * Math.abs(ray));
+  const lined = mixRgb(base, ray < 0 ? GOLD : GLOW, 0.3 * Math.abs(ray));
   return mixRgb(lined, RIM, (0.3 * Math.max(0, v - 0.35)) / 0.65);
 }
 

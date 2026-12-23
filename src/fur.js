@@ -1,22 +1,22 @@
 import { LIGHT, pack, rampOf, shadeIndex } from './raster.js';
 
-/** Mikica's colors, taken from cat.py, eyes.py and paws.py of the bouquet. Change these to match new photos. */
+/** Mikica's colors, matched to photos of the real one: black all over with a brown shine, also her nose and paws. */
 export const COAT = {
-  fur: rampOf([8, 8, 12], [24, 24, 30], [44, 45, 54], [76, 78, 90], [120, 123, 138]),
-  paw: rampOf([30, 30, 38], [52, 53, 64], [84, 86, 100]),
-  rim: pack(112, 115, 130),
+  fur: rampOf([8, 7, 9], [22, 20, 23], [40, 37, 40], [70, 63, 64], [112, 102, 100]),
+  paw: rampOf([18, 17, 20], [36, 34, 38], [64, 59, 62]),
+  rim: pack(116, 112, 122),
   seam: pack(66, 68, 80),
   edge: pack(6, 6, 10),
   toe: pack(10, 10, 14),
-  innerEar: pack(150, 96, 104),
-  patch: [pack(214, 212, 218), pack(246, 245, 248)],
-  nose: pack(255, 138, 168),
-  noseShade: pack(214, 92, 128),
-  mouth: pack(164, 150, 160),
+  innerEar: pack(86, 58, 56),
+  tuft: { o: pack(148, 143, 146), W: pack(244, 242, 243) },
+  nose: pack(88, 84, 92),
+  noseShade: pack(58, 55, 62),
+  mouth: pack(104, 97, 102),
   mouthInside: pack(122, 36, 56),
   tongue: pack(255, 128, 150),
   fang: pack(250, 248, 240),
-  whisker: pack(158, 160, 172),
+  whisker: pack(198, 195, 198),
   lid: pack(150, 148, 156),
 };
 

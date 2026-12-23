@@ -5,7 +5,7 @@ import { createState } from '../src/state.js';
 import { ACTS, EFFECTS } from '../src/acts.js';
 import { MOVES } from '../src/moves.js';
 
-const MENU = ['feed.fish', 'play.yarn', 'play.box', 'feed.kibble', 'play.catnip', 'play.butterfly', 'ask.zoomies', 'ask.gift', 'play.mouse', 'feed.water', 'tidy', 'size.large', 'size.small'];
+const MENU = ['feed.fish', 'play.yarn', 'play.box', 'feed.kibble', 'play.catnip', 'play.butterfly', 'ask.zoomies', 'ask.gift', 'play.towel', 'play.mouse', 'feed.water', 'tidy', 'size.large', 'size.small'];
 const KINDS = new Set([...Object.keys(MOVES), ...Object.keys(ACTS)]);
 
 /** Two hours of life with windows, toys, food and a user who comes and goes; checks every single step. */

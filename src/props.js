@@ -4,7 +4,7 @@ import { FLOOR } from './world.js';
 import { addBit, dropProp, play, setProp, sizeOf } from './state.js';
 import { FOOD, HELD } from './plans.js';
 
-const LIFE = { laser: 60, feather: 60, churu: 60, butterfly: 80, shards: 6, note: 1800, rose: 1800, leaf: 900, cup: 60 };
+const LIFE = { laser: 60, feather: 60, churu: 60, butterfly: 80, shards: 6, note: 1800, rose: 1800, leaf: 900, cup: 60, towel: 14400 };
 const DEFAULT_LIFE = 1200;
 const RADIUS = { yarn: 8 };
 export const MOUSE_FUEL = 22; // seconds a wound-up toy mouse runs
@@ -88,7 +88,7 @@ function flutter(state, prop, { dt, surfaces, world, dice }) {
 
 function afterLanding(state, prop) {
   if (prop.kind === 'cup') return play(setProp(state, prop.id, { kind: 'shards', t: 0, landed: false }), 'crash', 0.6);
-  const loud = { box: 0.5, yarn: 0.15 }[prop.kind] ?? 0.25;
+  const loud = { box: 0.5, yarn: 0.15, towel: 0.1 }[prop.kind] ?? 0.25;
   return play(setProp(state, prop.id, { landed: false }), 'plop', loud);
 }
 

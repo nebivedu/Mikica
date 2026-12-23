@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mikica preview</title>
+<style>
+  :root { --ink: #23303f; --soft: #5d6b7a; --line: rgba(35, 48, 63, .12); --paper: #fbfaf7; --accent: #d9527a; font: 14px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: linear-gradient(#f4c9b8 0, #f2dccb 34%, #cfe0dd 70%); user-select: none; -webkit-user-select: none; }
+  .hills { position: fixed; inset: auto 0 0; width: 100%; height: 62%; display: block; }
+  .bar { position: fixed; inset: 0 0 auto; height: 28px; padding: 0 16px; display: flex; align-items: center; gap: 18px; background: rgba(255, 255, 255, .55); z-index: 40; font-size: 13px; }
+  .bar b { font-weight: 650; }
+  .bar button { margin-left: auto; height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; cursor: pointer; }
+  .bar button:hover, .bar button:focus-visible { background: rgba(35, 48, 63, .12); outline: 0; }
+  .window { position: fixed; border-radius: 11px; background: var(--paper); box-shadow: 0 18px 50px rgba(40, 40, 70, .26), 0 0 0 1px var(--line); overflow: hidden; display: flex; flex-direction: column; }
+  .window header { height: 36px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--line); cursor: grab; font-weight: 600; font-size: 13px; }
+  .window header:active { cursor: grabbing; }
+  .close { width: 13px; height: 13px; padding: 0; border: 0; border-radius: 50%; background: #f0605a; cursor: pointer; }
+  .close:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .body { padding: 16px 20px 18px; overflow: auto; }
+  .body p { margin: 0 0 10px; }
+  .body ul { margin: 0; padding-left: 18px; } .body li { margin: 5px 0; }
+  .dock { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; padding: 8px 12px; border-radius: 18px; background: rgba(255, 255, 255, .5); }
+  .dock button { width: 44px; height: 44px; border: 0; border-radius: 11px; color: #fff; font: 600 12px/1 inherit; font-family: inherit; cursor: pointer; }
+  .dock button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sprite { position: fixed; left: 0; top: 0; image-rendering: pixelated; pointer-events: none; transform-origin: 0 0; }
+  .card { position: fixed; max-width: 260px; padding: 12px 16px; border-radius: 12px; background: #fffdf6; box-shadow: 0 8px 26px rgba(40, 40, 70, .28); transform: translate(-50%, -100%); z-index: 38; font-size: 15px; pointer-events: none; text-align: center; }
+  .menu { position: fixed; z-index: 60; min-width: 220px; padding: 5px; border-radius: 9px; background: rgba(250, 250, 250, .97); box-shadow: 0 10px 34px rgba(30, 30, 60, .3), 0 0 0 1px var(--line); font-size: 13px; }
+  .menu hr { margin: 5px 9px; border: 0; border-top: 1px solid var(--line); }
+  .menu .item { position: relative; display: block; width: 100%; padding: 4px 24px 4px 22px; border: 0; border-radius: 5px; background: none; font: inherit; text-align: left; color: inherit; white-space: nowrap; }
+  .menu .item:not([disabled]):hover, .menu .item:focus-visible { background: var(--accent); color: #fff; outline: 0; }
+  .menu .item[disabled] { color: var(--soft); font-variant-numeric: tabular-nums; }
+  .menu .checked::before { content: "✓"; position: absolute; left: 7px; }
+  .menu .more::after { content: "›"; position: absolute; right: 9px; }
+</style>
+</head>
+<body>
+<svg class="hills" viewBox="0 0 1440 560" preserveAspectRatio="none" aria-hidden="true">
+  <path fill="#a9c6c3" d="M0 230C220 120 420 150 640 220S1120 270 1440 130V560H0Z"/>
+  <path fill="#7fa8a8" d="M0 330C260 240 480 350 760 310S1240 220 1440 290V560H0Z"/>
+  <path fill="#5b8588" d="M0 440C300 380 560 460 860 420S1290 380 1440 430V560H0Z"/>
+</svg>
+<div class="bar"><b>Mikica preview</b><span>Right-click her, or use the menu on the right</span><button id="status" aria-haspopup="menu">Mikica ▾</button></div>
+<section class="window" id="tips" style="left:9%;top:200px;width:min(430px,80vw);height:330px">
+  <header><button class="close" aria-label="Close"></button>Things to try</header>
+  <div class="body">
+    <ul>
+      <li>Move the mouse back and forth over her to pet her.</li>
+      <li>Drag her to pick her up, and let go to drop or throw her.</li>
+      <li>Click her once, twice, or far too many times.</li>
+      <li>Feed her, then feed her again when she is full.</li>
+      <li>Hold the churu tube low, next to her face.</li>
+      <li>Give her the box, then wait.</li>
+      <li>Drag this window while she sits on it, or close it under her.</li>
+      <li>Leave her alone for a few minutes.</li>
+    </ul>
+  </div>
+</section>
+<section class="window" id="work" style="right:7%;top:300px;width:min(520px,80vw);height:270px">
+  <header><button class="close" aria-label="Close"></button>Something important</header>
+  <div class="body"><p>This is a stand-in for her work. On the Mac, Mikica sits on real windows like this one.</p><p>She only blocks clicks exactly where she is, so everything around her still works.</p></div>
+</section>
+<nav class="dock"><button data-open="tips" style="background:#e39a3b">Tips</button><button data-open="work" style="background:#4b7fb5">Work</button></nav>
+<script>/*MIKICA*/</script>
+<script>
+(function () {
+  'use strict';
+  const SOUNDS = /*SOUNDS*/;
+  const cursor = { x: innerWidth / 2, y: innerHeight / 2 };
+  let lastInput = performance.now(), menuBox = null, audio = null, purr = null, hidden = false;
+  const layers = new Map(), buffers = new Map();
+  const windows = [...document.querySelectorAll('.window')];
+  const order = [...windows];
+
+  function world() {
+    const now = new Date();
+    return {
+      w: innerWidth, h: innerHeight, top: 28, floor: innerHeight - 76, cursor, away: (performance.now() - lastInput) / 1000,
+      hour: now.getHours() + now.getMinutes() / 60,
+      windows: order.filter((box) => !box.hidden).map((box) => { const r = box.getBoundingClientRect(); return { id: box.id, x: r.left, y: r.top, w: r.width, h: r.height }; }),
+    };
+  }
+  const lang = navigator.language.startsWith('sl') ? 'sl' : 'en';
+  const cat = Mikica.create({ world: world(), seed: Math.floor(Math.random() * 1e9), lang });
+  window.mikica = cat;
+
+  function draw(sprites) {
+    const seen = new Set();
+    for (const { id, art, x, y, w, h, scale, z, opacity } of sprites) {
+      seen.add(id);
+      if (!layers.has(id)) {
+        const canvas = document.createElement('canvas');
+        canvas.className = 'sprite';
+        document.body.append(canvas);
+        layers.set(id, { canvas, art: '' });
+      }
+      const layer = layers.get(id), { canvas } = layer;
+      if (layer.art !== art) {
+        canvas.width = w; canvas.height = h;
+        const image = new ImageData(w, h);
+        image.data.set(cat.pixels(art));
+        canvas.getContext('2d').putImageData(image, 0, 0);
+        layer.art = art;
+      }
+      canvas.style.cssText = `width:${w * scale}px;height:${h * scale}px;transform:translate(${Math.round(x)}px,${Math.round(y)}px);z-index:${z + 20};opacity:${opacity}`;
+    }
+    for (const [id, { canvas }] of layers) if (!seen.has(id)) { canvas.remove(); layers.delete(id); }
+  }
+
+  async function unlockAudio() {
+    if (audio) return;
+    audio = new AudioContext();
+    for (const [name, data] of Object.entries(SOUNDS)) {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      buffers.set(name, await audio.decodeAudioData(bytes.buffer));
+    }
+  }
+  function sound(name, volume, loop = false) {
+    if (!audio || !buffers.has(name)) return null;
+    const source = audio.createBufferSource(), gain = audio.createGain();
+    source.buffer = buffers.get(name); source.loop = loop; gain.gain.value = volume;
+    source.connect(gain).connect(audio.destination); source.start();
+    return source;
+  }
+
+  let card = null;
+  function showCard(data) {
+    if (!data) { card?.remove(); card = null; return; }
+    if (!card) { card = document.createElement('div'); card.className = 'card'; card.setAttribute('role', 'status'); document.body.append(card); }
+    card.textContent = data.text;
+    card.style.left = `${Math.min(innerWidth - 150, Math.max(150, data.x))}px`;
+    card.style.top = `${Math.max(120, data.y)}px`;
+  }
+
+  let before = performance.now();
+  function tick() {
+    const now = performance.now();
+    const frame = cat.tick(world(), (now - before) / 1000);
+    before = now;
+    draw(hidden ? [] : frame.sprites);
+    showCard(hidden ? null : frame.card);
+    frame.sounds.forEach(({ name, volume }) => sound(name, volume));
+    if (frame.purring && !purr) purr = sound('purr', 0.35, true);
+    if (!frame.purring && purr) { purr.stop(); purr = null; }
+    document.body.style.cursor = cat.hit(cursor.x, cursor.y) ? 'grab' : '';
+    setTimeout(tick, frame.delay * 1000);
+  }
+
+  function closeMenu() { menuBox?.remove(); menuBox = null; }
+  function buildMenu(items, x, y) {
+    const box = document.createElement('div');
+    box.className = 'menu'; box.setAttribute('role', 'menu');
+    for (const item of items) {
+      if (item.separator) { box.append(document.createElement('hr')); continue; }
+      if (item.id && item.id.startsWith('app.') && item.id !== 'app.hide') continue; // only on the Mac
+      const row = document.createElement('button');
+      row.className = `item${item.checked ? ' checked' : ''}${item.items ? ' more' : ''}`;
+      row.setAttribute('role', 'menuitem');
+      row.textContent = item.id === 'app.hide' && hidden ? item.other : item.title;
+      row.disabled = Boolean(item.disabled);
+      const open = () => {
+        box.querySelector('.menu')?.remove();
+        if (!item.items) return;
+        const at = row.getBoundingClientRect(), sub = buildMenu(item.items, 0, 0);
+        box.append(sub);
+        const size = sub.getBoundingClientRect();
+        sub.style.left = `${at.right + size.width > innerWidth ? at.left - size.width : at.right}px`;
+        sub.style.top = `${Math.min(at.top - 5, innerHeight - size.height - 6)}px`;
+      };
+      row.addEventListener('pointerenter', open);
+      row.addEventListener('click', () => {
+        if (item.items) { open(); return; }
+        if (item.id === 'app.hide') hidden = !hidden; else cat.choose(item.id);
+        closeMenu();
+      });
+      box.append(row);
+    }
+    Object.assign(box.style, { left: `${x}px`, top: `${y}px` });
+    return box;
+  }
+  function openMenu(x, y) {
+    closeMenu();
+    menuBox = buildMenu(cat.menu(), x, y);
+    document.body.append(menuBox);
+    const size = menuBox.getBoundingClientRect();
+    menuBox.style.left = `${Math.min(x, innerWidth - size.width - 6)}px`;
+    menuBox.style.top = `${Math.max(30, Math.min(y, innerHeight - size.height - 6))}px`;
+  }
+
+  const inMenu = (event) => menuBox?.contains(event.target);
+  let dragged = null;
+  addEventListener('pointermove', (event) => {
+    lastInput = performance.now(); cursor.x = event.clientX; cursor.y = event.clientY;
+    if (dragged) { dragged.box.style.left = `${event.clientX - dragged.dx}px`; dragged.box.style.top = `${Math.max(28, event.clientY - dragged.dy)}px`; dragged.box.style.right = 'auto'; }
+  });
+  addEventListener('pointerdown', (event) => {
+    lastInput = performance.now(); cursor.x = event.clientX; cursor.y = event.clientY;
+    unlockAudio();
+    if (inMenu(event)) return;
+    closeMenu();
+    if (event.button === 0) {
+      const touched = cat.hit(event.clientX, event.clientY);
+      cat.press(event.clientX, event.clientY);
+      if (touched) { event.preventDefault(); event.stopPropagation(); return; }
+    }
+    const head = event.target.closest?.('.window header'), box = event.target.closest?.('.window');
+    if (box) { order.splice(order.indexOf(box), 1); order.unshift(box); order.forEach((item, n) => { item.style.zIndex = 10 - n; }); }
+    if (head && !event.target.closest('.close')) { const r = box.getBoundingClientRect(); dragged = { box, dx: event.clientX - r.left, dy: event.clientY - r.top }; }
+  }, true);
+  addEventListener('pointerup', () => { dragged = null; cat.release(); }, true);
+  addEventListener('contextmenu', (event) => { event.preventDefault(); if (!inMenu(event)) openMenu(event.clientX, event.clientY); });
+  addEventListener('keydown', (event) => { lastInput = performance.now(); if (event.key === 'Escape') closeMenu(); });
+  document.getElementById('status').addEventListener('click', (event) => { const r = event.currentTarget.getBoundingClientRect(); openMenu(r.left, r.bottom + 3); });
+  windows.forEach((box) => box.querySelector('.close').addEventListener('click', () => { box.hidden = true; box.style.display = 'none'; }));
+  document.querySelectorAll('[data-open]').forEach((button) => button.addEventListener('click', () => { const box = document.getElementById(button.dataset.open); box.hidden = false; box.style.display = ''; }));
+  tick();
+})();
+</script>
+</body>
+</html>

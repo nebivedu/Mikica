@@ -1,0 +1,2 @@
+# Notes Mikica brings, one per line. Lines that start with # are ignored.
+# While there are no notes here, she uses her own (English or Slovenian).

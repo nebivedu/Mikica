@@ -1,0 +1,26 @@
+import { HOUR, need } from './state.js';
+
+const LASTS = { food: 7 * HOUR, energy: 3.5 * HOUR, fun: 2.5 * HOUR, love: 10 * HOUR }; // from full to empty
+const FULL_SLEEP = 0.5 * HOUR;
+export const HUNGRY = 0.35, FULL = 0.94, TIRED = 0.25;
+const FLOORS = { food: 0.05, fun: 0.05, love: 0.3 }; // she may sulk, but nothing bad ever happens to her
+
+export const isNight = (hour) => hour >= 22.5 || hour < 7;
+
+/** Slow changes over time; food, energy, fun and love are shares from 0 to 1. */
+export function passTime(state, dt) {
+  const { needs } = state;
+  const asleep = state.cat.motion === 'sleep' || state.cat.motion === 'purrSleep';
+  const down = (name, slower = 1) => (needs[name] > FLOORS[name] ? -dt / LASTS[name] / slower : 0);
+  return need(state, {
+    food: down('food', asleep ? 2 : 1), fun: down('fun', asleep ? 4 : 1), love: down('love', asleep ? 4 : 1),
+    energy: asleep ? dt / FULL_SLEEP : -dt / LASTS.energy,
+  });
+}
+
+export function moodOf({ food, energy, fun, love }) {
+  if (food < HUNGRY) return 'hungry';
+  if (energy < TIRED) return 'sleepy';
+  if (fun < 0.25) return 'bored';
+  return love > 0.8 ? 'loved' : 'happy';
+}

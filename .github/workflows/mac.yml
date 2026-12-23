@@ -1,0 +1,65 @@
+# Tests Mikica, builds the Mac app and tries it on a real Mac. A tag v* also publishes it in Releases.
+name: Mac app
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Behaviour tests
+        run: node --version && node --test test/*.test.js
+      - name: Build
+        run: node tools/build.mjs && bash mac/build.sh
+      - name: Check the app
+        run: |
+          test "$(lipo -archs dist/Mikica.app/Contents/MacOS/Mikica | xargs -n1 | sort | xargs)" = "arm64 x86_64"
+          mkdir -p "$RUNNER_TEMP/unpacked" && ditto -xk dist/Mikica.zip "$RUNNER_TEMP/unpacked"
+          "$RUNNER_TEMP/unpacked/Mikica.app/Contents/MacOS/Mikica" --self-test
+      - name: Live on the desktop for a while
+        run: |
+          mkdir -p shots
+          echo "Something to sit on" > "$RUNNER_TEMP/note.txt" && open -a TextEdit "$RUNNER_TEMP/note.txt" || true
+          open -n dist/Mikica.app --args --do play.box,feed.fish,note,ask.sleep
+          sleep 4
+          pid=$(pgrep -x Mikica)
+          for n in 1 2 3 4 5 6; do screencapture -x "shots/$n.png" || true; sleep 8; done
+          seconds() { ps -o cputime= -p "$pid" | awk -F'[:.]' '{ print $1 * 60 + $2 + $3 / 100 }'; }
+          sleep 8; before=$(seconds); sleep 30; after=$(seconds)
+          echo "Asleep: $(echo "($after - $before) * 100 / 30" | bc -l | cut -c1-5) % of one core, $(( $(ps -o rss= -p "$pid") / 1024 )) MB" | tee shots/load.txt
+          cat "$HOME/Library/Application Support/Mikica/mikica.log" | tee shots/log.txt
+          if grep -qi "error" shots/log.txt; then echo "Errors in the log"; exit 1; fi
+          grep -q "visible: true" shots/log.txt || { echo "She thinks nobody can see her"; exit 1; }
+          kill "$pid"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Mikica
+          path: |
+            dist/Mikica.zip
+            shots
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Mikica
+      - run: gh release create "$TAG" dist/Mikica.zip --verify-tag --title "Mikica $TAG" --notes "" || gh release upload "$TAG" dist/Mikica.zip --clobber

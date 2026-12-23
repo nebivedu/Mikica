@@ -1,0 +1,322 @@
+import AppKit
+import ServiceManagement
+
+@MainActor
+final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let store = Store()
+    private let desktop = Desktop()
+    private let stage = Stage()
+    private let touch = TouchPanel()
+    private var engine: Engine?
+    private var sounds: Sounds?
+    private var status: NSStatusItem?
+    private var timer: DispatchSourceTimer?
+    private var monitor: Any?
+    private var sprites: [Sprite] = []
+    private var last = ProcessInfo.processInfo.systemUptime
+    private var due = 0.0
+    private var onFloor = true
+    private var hidden = false
+    private var pausedAt: Date?
+    private var reasons: Set<Reason> = []
+    private var awayBefore: Double?
+    private var savedAt = Date()
+    private var notesRead: Date?
+    private(set) var ticks = 0
+
+    private enum Reason { case asleep, locked }
+
+    // MARK: Start and end
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let twins = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        guard twins.count <= 1 else { return NSApp.terminate(nil) } // one Mikica is enough
+        let log = store
+        guard let file = Bundle.main.url(forResource: "mikica", withExtension: "js"),
+              let script = try? String(contentsOf: file, encoding: .utf8),
+              let engine = Engine(script: script, options: options(), report: { log.log($0) }) else {
+            store.log("Could not start")
+            return NSApp.terminate(nil)
+        }
+        self.engine = engine
+        notesRead = store.changed(store.notes)
+        sounds = Sounds(own: store.sounds, report: { log.log($0) })
+        prepareTouch()
+        prepareStatus()
+        watchSystem()
+        fit()
+        stage.show()
+        store.log("Started on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        tick()
+        obeyArguments()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { save() }
+
+    private func options() -> [String: Any] {
+        var options: [String: Any] = [
+            "world": desktop.world(onFloor: true, away: nil), "now": Date().timeIntervalSince1970,
+            "seed": Double(UInt32.random(in: 1...UInt32.max)), "notes": store.readNotes(),
+            "lang": Locale.preferredLanguages.first?.hasPrefix("sl") == true ? "sl" : "en",
+        ]
+        if let saved = store.readState() { options["saved"] = saved }
+        return options
+    }
+
+    /// For testing: --do play.box,feed.fish chooses menu items one after another.
+    private func obeyArguments() {
+        let arguments = CommandLine.arguments
+        guard let at = arguments.firstIndex(of: "--do"), at + 1 < arguments.count else { return }
+        for (n, id) in arguments[at + 1].split(separator: ",").enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3 + Double(n) * 12) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.store.log("Asked for \(id), visible: \(self.stage.isVisible)")
+                    self.choose(String(id))
+                }
+            }
+        }
+    }
+
+    // MARK: Living
+
+    private func tick() {
+        guard let engine, !hidden, pausedAt == nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        touch.settle()
+        let world = desktop.world(onFloor: onFloor, away: awayBefore)
+        awayBefore = nil
+        guard let moment = engine.tick(world: world, seconds: now - last) else {
+            if engine.errors > 200 { // something is badly wrong; better no cat than a broken one
+                store.log("Too many errors, closing")
+                return NSApp.terminate(nil)
+            }
+            return schedule(1)
+        }
+        last = now
+        ticks += 1
+        onFloor = moment.onFloor
+        sprites = moment.sprites
+        stage.draw(moment.sprites, card: moment.card, image: engine.image)
+        moment.sounds.forEach { sounds?.play($0.name, volume: $0.volume) }
+        sounds?.set(purring: moment.purring)
+        updateTouch()
+        if Date().timeIntervalSince(savedAt) > 60 { save() }
+        schedule(stage.isVisible ? moment.delay : max(1, moment.delay)) // behind a full screen app her time just passes slower
+    }
+
+    /// The next picture. The leeway lets macOS wake the processor together with other work, which saves battery.
+    private func schedule(_ delay: Double) {
+        timer?.cancel()
+        due = ProcessInfo.processInfo.systemUptime + delay
+        let next = DispatchSource.makeTimerSource(queue: .main)
+        next.schedule(deadline: .now() + delay, leeway: .milliseconds(Int(delay * 120)))
+        next.setEventHandler { [weak self] in
+            // An app that gets no events may otherwise keep every temporary object of every picture.
+            MainActor.assumeIsolated { autoreleasepool { self?.tick() } }
+        }
+        next.resume()
+        timer = next
+    }
+
+    private func save() {
+        savedAt = Date()
+        if let text = engine?.save() { store.write(state: text) }
+        readNotesIfChanged()
+        sounds?.readOwnIfChanged()
+    }
+
+    private func readNotesIfChanged() {
+        let changed = store.changed(store.notes)
+        guard changed != notesRead else { return }
+        notesRead = changed
+        engine?.set(notes: store.readNotes())
+    }
+
+    // MARK: Touch
+
+    private func prepareTouch() {
+        touch.onPress = { [weak self] in
+            guard let self else { return }
+            self.engine?.press(self.desktop.cursor)
+            self.schedule(0)
+        }
+        touch.onRelease = { [weak self] in
+            self?.engine?.release()
+            self?.schedule(0)
+        }
+        touch.onMenu = { [weak self] in self?.openMenu() }
+        touch.onMove = { [weak self] in self?.cursorMoved() }
+        // Mouse movement over other apps; macOS asks no permission for it, only for keys.
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cursorMoved() }
+        }
+    }
+
+    private func cursorMoved() {
+        guard !hidden, pausedAt == nil else { return }
+        updateTouch()
+        let place = desktop.cursor
+        let near = sprites.contains { $0.id == "cat" && $0.frame.insetBy(dx: -40, dy: -40).contains(place) }
+        if near, due - ProcessInfo.processInfo.systemUptime > 0.04 { schedule(0.02) } // she notices at once, even asleep
+    }
+
+    private func updateTouch() {
+        guard let screen = desktop.screen else { return }
+        let place = desktop.cursor
+        let maybe = stage.isVisible && sprites.contains { $0.frame.insetBy(dx: -12, dy: -12).contains(place) } // cheap test before asking the script
+        // A near miss counts as a hit, so the panel has to reach the cursor and not only the picture.
+        let box = maybe ? engine?.hit(place)?.union(CGRect(x: place.x - 2, y: place.y - 2, width: 4, height: 4)) : nil
+        touch.cover(box, on: screen.frame)
+    }
+
+    // MARK: Menu
+
+    private func prepareStatus() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let picture = NSImage(systemSymbolName: "cat.fill", accessibilityDescription: "Mikica")
+            ?? NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Mikica")
+        item.button?.image = picture
+        if picture == nil { item.button?.title = "M" }
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        status = item
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu, with: engine?.menu() ?? []) }
+
+    private func openMenu() {
+        let menu = NSMenu()
+        fill(menu, with: engine?.menu() ?? [])
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    private func fill(_ menu: NSMenu, with items: [[String: Any]]) {
+        menu.removeAllItems()
+        menu.autoenablesItems = false
+        for item in items {
+            guard let title = item["title"] as? String else {
+                menu.addItem(.separator())
+                continue
+            }
+            let id = item["id"] as? String
+            let isShowing = id == "app.hide" && hidden
+            let entry = NSMenuItem(title: isShowing ? item["other"] as? String ?? title : title, action: nil, keyEquivalent: "")
+            entry.isEnabled = item["disabled"] as? Bool != true
+            entry.state = (id == "app.login" ? SMAppService.mainApp.status == .enabled : item["checked"] as? Bool == true) ? .on : .off
+            if let inner = item["items"] as? [[String: Any]] {
+                let submenu = NSMenu()
+                fill(submenu, with: inner)
+                entry.submenu = submenu
+            } else if id != nil {
+                entry.representedObject = id
+                entry.target = self
+                entry.action = #selector(pick(_:))
+            }
+            menu.addItem(entry)
+        }
+    }
+
+    @objc private func pick(_ item: NSMenuItem) {
+        if let id = item.representedObject as? String { choose(id) }
+    }
+
+    private func choose(_ id: String) {
+        switch id {
+        case "app.quit": NSApp.terminate(nil)
+        case "app.hide": set(hidden: !hidden)
+        case "app.login": toggleLogin()
+        case "app.sounds": openSounds()
+        case "app.notes": openNotes()
+        default:
+            readNotesIfChanged()
+            if hidden { set(hidden: false) }
+            engine?.choose(id)
+            schedule(0)
+        }
+    }
+
+    private func set(hidden wanted: Bool) {
+        hidden = wanted
+        if wanted {
+            timer?.cancel()
+            sounds?.set(purring: false)
+            touch.cover(nil, on: .zero)
+            stage.hide()
+            save()
+        } else {
+            last = ProcessInfo.processInfo.systemUptime
+            stage.show()
+            tick()
+        }
+    }
+
+    private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+        } catch {
+            store.log("Open at login: \(error.localizedDescription)")
+            SMAppService.openSystemSettingsLoginItems()
+        }
+    }
+
+    private func openSounds() {
+        do {
+            try FileManager.default.createDirectory(at: store.sounds, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(store.sounds)
+        } catch {
+            store.log("Cannot open the sounds: \(error.localizedDescription)")
+        }
+    }
+
+    private func openNotes() {
+        if store.changed(store.notes) == nil {
+            try? (engine?.notes() ?? []).joined(separator: "\n").write(to: store.notes, atomically: true, encoding: .utf8)
+        }
+        NSWorkspace.shared.open(store.notes)
+    }
+
+    // MARK: System
+
+    private func fit() {
+        guard let screen = desktop.screen else { return }
+        stage.fit(screen)
+    }
+
+    private func watchSystem() {
+        let screens = NSWorkspace.shared.notificationCenter
+        let session = DistributedNotificationCenter.default()
+        let watch = { (center: NotificationCenter, name: Notification.Name, action: @escaping @MainActor () -> Void) in
+            _ = center.addObserver(forName: name, object: nil, queue: .main) { _ in MainActor.assumeIsolated { action() } }
+        }
+        watch(screens, NSWorkspace.screensDidSleepNotification) { [weak self] in self?.pause(.asleep) }
+        watch(screens, NSWorkspace.screensDidWakeNotification) { [weak self] in self?.resume(.asleep) }
+        watch(session, Notification.Name("com.apple.screenIsLocked")) { [weak self] in self?.pause(.locked) }
+        watch(session, Notification.Name("com.apple.screenIsUnlocked")) { [weak self] in self?.resume(.locked) }
+        watch(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] in
+            self?.fit()
+            self?.schedule(0)
+        }
+    }
+
+    /// Nothing at all runs while the display sleeps or the Mac is locked. Opening the lid wakes the display
+    /// before the password is typed, so both have to be over before she comes back.
+    private func pause(_ reason: Reason) {
+        reasons.insert(reason)
+        guard pausedAt == nil else { return }
+        pausedAt = Date()
+        timer?.cancel()
+        sounds?.set(purring: false)
+        save()
+    }
+
+    private func resume(_ reason: Reason) {
+        reasons.remove(reason)
+        guard reasons.isEmpty, let since = pausedAt else { return }
+        pausedAt = nil
+        awayBefore = Date().timeIntervalSince(since) // so she knows how long she was alone, and says hello
+        last = ProcessInfo.processInfo.systemUptime
+        tick()
+    }
+}

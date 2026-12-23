@@ -1,0 +1,124 @@
+import CoreGraphics
+import Foundation
+import JavaScriptCore
+
+/// One picture on the desktop. The frame is in points from the top left corner of the screen.
+struct Sprite {
+    let id: String
+    let art: String
+    let frame: CGRect
+    let width: Int
+    let height: Int
+    let z: CGFloat
+    let opacity: Float
+}
+
+struct Card: Equatable {
+    let text: String
+    let x: CGFloat
+    let y: CGFloat
+}
+
+struct Moment {
+    let sprites: [Sprite]
+    let sounds: [(name: String, volume: Float)]
+    let purring: Bool
+    let card: Card?
+    let onFloor: Bool
+    let delay: Double
+}
+
+/// Mikica herself: the same script as in the browser preview, run by the JavaScript engine built into macOS.
+final class Engine {
+    private let context: JSContext
+    private let cat: JSValue
+    private let report: (String) -> Void
+    private(set) var errors = 0
+
+    init?(script: String, options: [String: Any], report: @escaping (String) -> Void) {
+        guard let context = JSContext() else { return nil }
+        self.context = context
+        self.report = report
+        var problem: String?
+        context.exceptionHandler = { _, error in problem = error?.toString() ?? "unknown error" }
+        context.evaluateScript(script)
+        guard let made = context.objectForKeyedSubscript("Mikica")?.invokeMethod("create", withArguments: [options]),
+              made.isObject, problem == nil else {
+            report("Mikica could not start: \(problem ?? "no script")")
+            return nil
+        }
+        cat = made
+        context.exceptionHandler = { [weak self] _, error in
+            guard let self else { return }
+            self.errors += 1
+            if self.errors <= 20 {
+                let line = error?.objectForKeyedSubscript("line")?.toString() ?? "?"
+                self.report("Script error: \(error?.toString() ?? "unknown") (line \(line))")
+            }
+        }
+    }
+
+    func tick(world: [String: Any], seconds: Double) -> Moment? {
+        guard let raw = cat.invokeMethod("tick", withArguments: [world, seconds])?.toDictionary() else { return nil }
+        let sprites = (raw["sprites"] as? [[String: Any]] ?? []).compactMap(Engine.sprite)
+        guard !sprites.isEmpty else { return nil }
+        let sounds = (raw["sounds"] as? [[String: Any]] ?? []).compactMap { item -> (name: String, volume: Float)? in
+            guard let name = item["name"] as? String else { return nil }
+            return (name, Float(Engine.number(item["volume"]) ?? 0.5))
+        }
+        var card: Card?
+        if let item = raw["card"] as? [String: Any], let text = item["text"] as? String {
+            card = Card(text: text, x: Engine.number(item["x"]) ?? 0, y: Engine.number(item["y"]) ?? 0)
+        }
+        return Moment(sprites: sprites, sounds: sounds, purring: raw["purring"] as? Bool ?? false, card: card,
+                      onFloor: raw["on"] as? String == "floor", delay: Double(Engine.number(raw["delay"]) ?? 0.1))
+    }
+
+    private static func number(_ value: Any?) -> CGFloat? {
+        (value as? NSNumber).map { CGFloat($0.doubleValue) }.flatMap { $0.isFinite ? $0 : nil }
+    }
+
+    private static func sprite(_ item: [String: Any]) -> Sprite? {
+        guard let id = item["id"] as? String, let art = item["art"] as? String,
+              let x = number(item["x"]), let y = number(item["y"]), let w = number(item["w"]), let h = number(item["h"]),
+              let scale = number(item["scale"]) else { return nil }
+        return Sprite(id: id, art: art, frame: CGRect(x: x, y: y, width: w * scale, height: h * scale),
+                      width: Int(w), height: Int(h), z: number(item["z"]) ?? 0, opacity: Float(number(item["opacity"]) ?? 1))
+    }
+
+    /// The picture named by a sprite. The bytes are copied at once, because the script reuses its buffer.
+    func image(_ sprite: Sprite) -> CGImage? {
+        guard let value = cat.invokeMethod("pixels", withArguments: [sprite.art]), value.isObject,
+              let ref = context.jsGlobalContextRef else { return nil }
+        var problem: JSValueRef?
+        guard let object = JSValueToObject(ref, value.jsValueRef, &problem),
+              JSObjectGetTypedArrayByteOffset(ref, object, &problem) == 0,
+              JSObjectGetTypedArrayByteLength(ref, object, &problem) == sprite.width * sprite.height * 4,
+              let bytes = JSObjectGetTypedArrayBytesPtr(ref, object, &problem), problem == nil else { return nil }
+        let data = Data(bytes: bytes, count: sprite.width * sprite.height * 4)
+        guard let provider = CGDataProvider(data: data as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(width: sprite.width, height: sprite.height, bitsPerComponent: 8, bitsPerPixel: 32,
+                       bytesPerRow: sprite.width * 4, space: space,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
+    /// Box of what can be touched at a point, or nil.
+    func hit(_ point: CGPoint) -> CGRect? {
+        guard let raw = cat.invokeMethod("hit", withArguments: [point.x, point.y]), raw.isObject, let box = raw.toDictionary() else { return nil }
+        guard let x = Engine.number(box["x"]), let y = Engine.number(box["y"]), let w = Engine.number(box["w"]), let h = Engine.number(box["h"]) else { return nil }
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    func press(_ point: CGPoint) { cat.invokeMethod("press", withArguments: [point.x, point.y]) }
+    func release() { cat.invokeMethod("release", withArguments: []) }
+    func choose(_ id: String) { cat.invokeMethod("choose", withArguments: [id]) }
+    func menu() -> [[String: Any]] { cat.invokeMethod("menu", withArguments: [])?.toArray() as? [[String: Any]] ?? [] }
+    func notes() -> [String] { cat.invokeMethod("notes", withArguments: [])?.toArray() as? [String] ?? [] }
+    func set(notes: [String]) { cat.invokeMethod("setNotes", withArguments: [notes]) }
+
+    func save() -> String? {
+        guard let text = cat.invokeMethod("save", withArguments: [Date().timeIntervalSince1970]), text.isString else { return nil }
+        return text.toString()
+    }
+}

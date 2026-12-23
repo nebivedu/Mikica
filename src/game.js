@@ -4,6 +4,7 @@ import { poseOf } from './motions.js';
 import { createDice } from './rng.js';
 import { FLOOR, ledgesOf, surfacesOf } from './world.js';
 import { surfacesWith } from './things.js';
+import { climbsOf } from './climbs.js';
 import { begin, sizeOf, withCat } from './state.js';
 import { passTime } from './needs.js';
 import { MARGIN, MOVES, moveCat } from './moves.js';
@@ -103,7 +104,10 @@ const living = [moveCat, welcome, feelStrokes, act, giveBack, moveBits, snooze, 
 export function step(state, world, events, dt) {
   const dice = createDice(state.seed), size = sizeOf(state);
   const base = surfacesOf(world, size), ledges = ledgesOf(world, size);
-  const toolsFor = ({ props }) => ({ world, dice, dt, base, ledges, surfaces: surfacesWith(base, props, world, size) });
+  const toolsFor = ({ props }) => {
+    const surfaces = surfacesWith(base, props, world, size);
+    return { world, dice, dt, base, ledges, surfaces, climbs: climbsOf(props, surfaces, world, size) };
+  };
   const before = toolsFor(state);
   const start = { ...state, clock: state.clock + dt, sounds: [], card: state.card && state.clock < state.card.until ? state.card : null };
   const touched = events.reduce((now, event) => handle(now, event, before), trackCursor(start, before));

@@ -3,6 +3,7 @@ import { CYCLES } from './gaits.js';
 import { HANG_DROP } from './poses.js';
 import { spring } from './springs.js';
 import { FLOOR, surfaceUnder, wallBox } from './world.js';
+import { adjoins } from './things.js';
 import { addBit, begin, play, propOf, setMotion, sizeOf, withCat } from './state.js';
 
 /** All lengths and speeds here are in dots, so she moves the same at every size. */
@@ -48,9 +49,15 @@ function holdCat(state, { dt }) {
   }), 'dangle');
 }
 
+/** What she can hold on to: a scratcher, a window, or the side of the screen. */
+const wallFor = ({ climbs = [], world }, id, size) => {
+  const mat = climbs.find((climb) => climb.id === id);
+  return mat ? { id, x: mat.edge, y: mat.y, w: 0, h: mat.foot - mat.y, to: mat.to, over: mat.over } : wallBox(world, id, size);
+};
+
 /** Holds on to the side of a window, also when it moves. */
-function cling(state, { world }) {
-  const { cat } = state, size = sizeOf(state), box = wallBox(world, cat.wall.id, size);
+function cling(state, tools) {
+  const { cat } = state, { world } = tools, size = sizeOf(state), box = wallFor(tools, cat.wall.id, size);
   if (!box) return loseHold(state);
   const edge = cat.wall.side < 0 ? box.x : box.x + box.w;
   const [x, y] = [edge + cat.wall.side * BESIDE * size, box.y + cat.wall.down];
@@ -75,10 +82,10 @@ function fly(state, tools) {
 }
 
 /** At the top of a jump: is the edge or the side of the window she wanted still there? */
-function catchIt(state, grab, { surfaces, world }) {
-  const { cat } = state, size = sizeOf(state);
+function catchIt(state, grab, tools) {
+  const { cat } = state, { surfaces } = tools, size = sizeOf(state);
   if (grab.wall) {
-    const box = wallBox(world, grab.wall, size);
+    const box = wallFor(tools, grab.wall, size);
     const edge = box && (grab.side < 0 ? box.x : box.x + box.w) + grab.side * BESIDE * size;
     if (!box || Math.abs(edge - cat.x) > 26 * size || cat.y < box.y) return withCat(state, { aim: null });
     return setMotion(withCat(state, { wall: { id: grab.wall, side: grab.side, down: cat.y - box.y }, vx: 0, vy: 0, facing: -grab.side }), 'climb');
@@ -142,12 +149,16 @@ function gaitOf(speed, pace, left) {
   return fast && speed > 88 ? 'run' : speed > 44 ? 'trot' : 'walk';
 }
 
+const STROKE_TIME = 0.55; // seconds from one pull of her claws to the next
+const beats = (t, dt) => Math.floor((t + dt) / STROKE_TIME) > Math.floor(t / STROKE_TIME);
+
 /** Kinds of steps a plan is made of. Each returns [state, done]. */
 export const MOVES = {
-  stay(state, step) {
+  stay(state, step, tools) {
     const aimed = step.face ? faceTo(state, goalOf(state, { follow: step.face }) ?? state.cat.x) : state;
     const how = step.nap === undefined || state.cat.nap === step.nap ? aimed : withCat(aimed, { nap: step.nap });
-    return [setMotion(how, step.motion), state.stepT >= step.secs];
+    const heard = step.sound && beats(state.stepT, tools.dt) ? play(how, step.sound, 0.4) : how;
+    return [setMotion(heard, step.motion), state.stepT >= step.secs];
   },
 
   air: (state) => [state, state.cat.on !== null],
@@ -190,9 +201,20 @@ export const MOVES = {
     return [setMotion(state, state.stepT < step.hang ? 'hang' : 'pullUp'), state.stepT >= step.hang + PULL_TIME];
   },
 
-  /** Jumps onto the side of a window and climbs it to the top. */
+  /** Walks on from one surface to the next one that joins it, as if they were one. */
+  cross(state, step, tools) {
+    const here = standingOn(state, tools), next = tools.surfaces.filter((s) => s.id === step.to).find((s) => here && (s === here || adjoins(here, s, sizeOf(state))));
+    if (!next) return [halt(state), true];
+    const whole = { ...here, x0: Math.min(here.x0, next.x0), x1: Math.max(here.x1, next.x1) };
+    const [walked, done] = MOVES.go(state, step, { ...tools, surfaces: [whole] }), { x } = walked.cat;
+    const there = x >= next.x0 && x <= next.x1 && (x < here.x0 || x > here.x1 || done);
+    const now = there ? withCat(walked, { on: next.id, y: next.y, left: next.left }) : walked;
+    return [now, done || (step.pass === true && now.cat.on === next.id)];
+  },
+
+  /** Jumps onto the side of a window or a scratcher and climbs it to the top; with claw she sharpens her claws there first. */
   scale(state, step, tools) {
-    const { cat } = state, size = sizeOf(state), box = wallBox(tools.world, step.id, size);
+    const { cat } = state, size = sizeOf(state), box = wallFor(tools, step.id, size);
     if (!box) return [state, true];
     const edge = step.side < 0 ? box.x : box.x + box.w;
     if (!state.memo) {
@@ -202,10 +224,14 @@ export const MOVES = {
       return [{ ...play(up, 'hop', 0.3), memo: { leapt: true } }, false];
     }
     if (!cat.wall) return [state, cat.on !== null || state.stepT > 4];
+    if ((state.memo.clawed ?? 0) < (step.claw ?? 0)) {
+      const clawed = state.memo.clawed ?? 0, heard = beats(clawed, tools.dt) ? play(state, 'claw', 0.4) : state;
+      return [setMotion(withCat({ ...heard, memo: { ...state.memo, clawed: clawed + tools.dt } }, { phase: cat.phase + tools.dt * 1.8 }), 'climb'), false];
+    }
     const speed = (step.fast ? 120 : 60) * (0.6 + 0.4 * Math.sin(state.stepT * 11)), move = speed * size * Math.min(tools.dt, 0.1);
     const down = cat.wall.down - move;
     if (down > 22 * size) return [setMotion(withCat(state, { wall: { ...cat.wall, down }, phase: cat.phase + move / size / CYCLES.walk }), 'climb'), false];
-    const over = edge - step.side * MARGIN * size, ledge = surfaceUnder(tools.surfaces, step.id, over);
+    const over = box.over ?? edge - step.side * MARGIN * size, ledge = surfaceUnder(tools.surfaces, box.to === undefined ? step.id : box.to, over);
     if (ledge) return [holdEdge(state, ledge, over), true];
     return [setMotion(withCat(state, { wall: null, aim: null, facing: step.side, vx: step.side * 110 * size, vy: -190 * size }), 'leap'), true]; // nothing to stand on up there, so she pushes herself off
   },

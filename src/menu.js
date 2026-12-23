@@ -38,7 +38,7 @@ export function menuOf(state) {
     { title: words.mood[moodNow(state)], disabled: true },
     ...NEEDS.map((name) => ({ title: `${bar(needs[name])}  ${words[name]}`, disabled: true })),
     LINE,
-    group('feed'), group('play'), group('place'), group('decor', [LINE, { id: 'decor.clear', title: words.clear }]), group('ask'),
+    group('feed'), group('play'), group('place'), group('climb'), group('decor', [LINE, { id: 'decor.clear', title: words.clear }]), group('ask'),
     { id: 'note', title: words.note }, { id: 'tidy', title: words.tidy }, LINE,
     { id: 'mute', title: words.mute, checked: settings.mute },
     ...settingsOf(state).map(({ name, items }) => ({ title: words[name], items })),
@@ -59,7 +59,7 @@ const FACES = { hungry: 'pose:beg', sleepy: 'pose:yawn', bored: 'pose:sit', love
 export function panelOf(state) {
   const { settings, needs } = state, words = WORDS[settings.lang], mood = moodNow(state);
   const tab = (name) => ({
-    id: name, title: words[name], hint: name === 'ask' ? '' : words.hint,
+    id: name, title: words[name], hint: name === 'ask' ? '' : words[`${name}Hint`] ?? words.hint,
     items: itemsOf(state, name).map((item) => { const kind = item.id.split('.')[1]; return { ...item, art: PICTURES[kind] ?? kind, drag: name !== 'ask', hand: HELD.includes(kind) }; }),
   });
   return {

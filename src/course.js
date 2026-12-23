@@ -36,6 +36,21 @@ const steps = painted(64, 39, (x, y) => stair(x, y, [43, 39]) || stair(x, y, [22
 const shelf = painted(56, 12, (x, y) => plank(x, y, [0, 0, 56, 6], (u, v) => (v === 1 ? shade([176, 140, 160], 1.2) : v < 3 ? shade([176, 140, 160], 0.98) : wood(u, v)))
   || ([10, 45].some((at) => x >= at - 1 && x <= at + 1 && y > 5) ? EDGE : 0));
 
+/** A long mat of rope that hooks onto the side of a window, seen from the side she climbs. */
+const scratcher = painted(12, 84, (x, y) => plank(x, y, [0, 0, 12, 7], (u, v) => (v < 2 ? pad(u, v) : wood(u, v))) || plank(x, y, [2, 6, 8, 73], rope)
+  || plank(x, y, [0, 78, 12, 6], wood));
+
+const FELT = [134, 158, 196], sag = (x, deep) => deep * (1 - ((x - 31.5) / 28) ** 2);
+/** A cloth between two hooks. Its front is drawn over her, so that she lies in it. */
+const cloth = (front) => painted(64, 24, (x, y) => {
+  if (x < 4 || x > 59) return plank(x, y, [x < 4 ? 0 : 60, 0, 4, 13], wood);
+  const top = front ? 4 + sag(x, 9) : 4 + sag(x, 3), low = 7 + sag(x, 16);
+  if (y < top || y > low) return 0;
+  if (y < top + 1 || y > low - 1) return EDGE;
+  return shade(front ? FELT : [96, 116, 150], (front ? 1.16 : 1) - (y - top) * 0.02 + ((x + y) % 9 === 0 ? 0.07 : 0));
+});
+const [hammockBack, hammockFront] = [cloth(false), cloth(true)];
+
 /** Boards on ropes between two posts. */
 const bridge = painted(126, 32, (x, y) => {
   const middle = (x - 62.5) / 60, rail = Math.round(4 + 11 * (1 - middle * middle));
@@ -72,6 +87,6 @@ const hoop = (front) => painted(36, 66, (x, y) => {
 });
 
 export const COURSE_ART = Object.freeze({
-  post, tower, steps, shelf, bridge, houseBack, houseFront, house: merged(houseBack, houseFront),
+  post, tower, steps, shelf, bridge, scratcher, hammockBack, hammockFront, hammock: merged(hammockBack, hammockFront), houseBack, houseFront, house: merged(houseBack, houseFront),
   tunnelBack, tunnelFront, tunnel: merged(tunnelBack, tunnelFront), hoopBack: hoop(false), hoopFront: hoop(true), hoop: merged(hoop(false), hoop(true)),
 });

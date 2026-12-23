@@ -1,5 +1,6 @@
 import { clamp } from './raster.js';
-import { ALL, COURSE, IN_AIR, isFixed, lasts, MOST, offers, TOPS } from './catalog.js';
+import { ALL, COURSE, IN_AIR, isFixed, lasts, MOST, MOST_PIECES, offers, PIECES, TOPS } from './catalog.js';
+import { jointFor, jointNear } from './joints.js';
 import { addBit, addProp, bodyPoint, dropProp, LOUDNESS, need, play, propOf, setMotion, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
 import { bedPlan, coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, napPlan, stay, stayIn, walkTo, zoomies } from './plans.js';
 import { bedOf } from './ideas.js';
@@ -55,14 +56,23 @@ function letGo(state, tools) {
 }
 
 /** Lets a thing go: it flies as fast as the hand was, or settles on the edge it was put on, even if that was a little too low. */
-function putThing(state, prop, speed, { surfaces }) {
+function putThing(state, prop, speed, { surfaces, world }) {
   if (!prop) return state;
-  if (isFixed(prop.kind)) return play(setProp(state, prop.id, { on: IN_AIR, vx: 0, vy: 0 }), 'plop', 0.4);
+  if (isFixed(prop.kind)) return hangPiece(state, prop, jointFor(prop, prop, state.props.filter((other) => other !== prop), world, sizeOf(state)));
   const size = sizeOf(state), thrown = lasts(prop.kind) ? 0 : 1; // furniture stays where it is put, toys fly
   const calm = !thrown || Math.hypot(speed.vx, speed.vy) < 420;
   const edge = calm && surfaces.find((s) => s.thing !== prop.id && prop.y > s.y && prop.y - s.y < SNAP * size && prop.x >= s.x0 && prop.x <= s.x1);
   const flight = edge ? { vx: 0, vy: 0, y: edge.y - 1 } : { vx: speed.vx * thrown, vy: speed.vy * thrown };
   return setProp(state, prop.id, { ...flight, on: null, interest: 1, ...(prop.kind === 'mouse' ? { fuel: MOUSE_FUEL } : {}) });
+}
+
+/** Hangs a piece up: with a click where it joins something, or just in the air. */
+function hangPiece(state, prop, joint) {
+  const hung = setProp(state, prop.id, { on: IN_AIR, vx: 0, vy: 0, tie: null, ...(joint ?? {}) }), size = sizeOf(state);
+  if (!joint || joint.tie.how === 'face') return play(hung, 'plop', 0.4);
+  const { w, h } = PIECES[prop.kind], side = joint.tie.how === 'side' ? -joint.tie.side : joint.tie.how === 'end' ? -joint.tie.side : 0;
+  const [x, y] = [joint.x + side * (w / 2) * size, joint.y - (side ? Math.min(h, 12) / 2 : h) * size];
+  return [-1, 0, 1].reduce((next, n) => addBit(next, 'spark', x + n * 6 * size, y - Math.abs(n) * 3 * size, { vx: n * 10, vy: -14 * size, life: 0.6 }), play(hung, 'plop', 0.6));
 }
 
 function tapCat(state, tools) {
@@ -164,6 +174,7 @@ function choose(state, id, tools) {
   if (id === 'ask.course') return askCourse(state, tools);
   if (group === 'ask' && offers(group, name)) return state.cat.on === null || state.grip ? state : interrupt(state, name, ASK[name](state, tools));
   if (group === 'feed' && offers(group, name) && FOOD[name]) return serve(state, name, tools);
+  if (group === 'climb' && offers(group, name)) return hangSomewhere(noticing(state), name, tools);
   if (offers(group, name)) return offer(noticing(state), name, HELD.includes(name) || name === 'butterfly' ? atCursor(state, tools) : besideHer(state, tools));
   if (id === 'decor.clear') return { ...state, props: state.props.filter((prop) => !lasts(prop.kind)) };
   if (group === 'size' && Object.hasOwn(SIZES, name)) return set({ size: name });
@@ -198,6 +209,13 @@ function besideHer(state, { world, surfaces }) {
   return { x, y: Math.max(world.top + 24, Math.min(cat.y, world.floor) - 110 * size) };
 }
 
+/** A piece from the panel finds its own place: it goes on with the row, hangs beside the nearest window, or stays in the air next to her. */
+function hangSomewhere(state, kind, tools) {
+  const size = sizeOf(state), { x, y } = besideHer(state, tools), beside = kind === 'scratcher' ? { x, y: tools.world.floor - 2 } : { x, y: y + 42 * size };
+  const given = offer(state, kind, beside), piece = given.props.at(-1), others = given.props.slice(0, -1);
+  return hangPiece(given, piece, jointNear(kind, state.cat.x, others, tools.world, size) ?? jointFor(piece, beside, others, tools.world, size));
+}
+
 const PORTIONS = 3; // of one food that may stand around
 
 /** Food from the menu: what she has begun or refused is full and fresh again, otherwise there is one more portion. */
@@ -216,7 +234,7 @@ function serve(state, kind, tools) {
 /** Runs over everything that stands around. When there is nothing yet, a first course appears. */
 function askCourse(state, tools) {
   if (state.cat.on === null || state.grip) return state;
-  const some = state.props.some((prop) => COURSE.includes(prop.kind) && offers('place', prop.kind)), size = sizeOf(state), { world } = tools;
+  const some = state.props.some((prop) => COURSE.includes(prop.kind) && (offers('place', prop.kind) || isFixed(prop.kind))), size = sizeOf(state), { world } = tools;
   const ready = some ? state : FIRST_COURSE.reduce((next, [kind, across, up]) => addProp(next, kind, across * world.w, world.floor - up * size, isFixed(kind) ? { on: IN_AIR } : {}), state);
   return interrupt(ready, 'course', [stay('front', some ? 0.4 : 1.2), ...coursePlan(ready)]);
 }
@@ -227,8 +245,8 @@ const MANY = (kind) => Object.hasOwn(TOPS, kind); // these can be had several ti
 function offer(state, kind, { x, y }, taken = false) {
   const same = state.props.filter((prop) => prop.kind === kind);
   if (MANY(kind)) {
-    const tooMany = same.length >= MOST ? same[0].id : state.props.filter((prop) => lasts(prop.kind)).length >= ALL ? state.props.find((prop) => lasts(prop.kind)).id : null;
-    return play(addProp(dropProp(state, tooMany), kind, x, isFixed(kind) ? y + 42 * sizeOf(state) : y, { fresh: true, ...(isFixed(kind) ? { on: IN_AIR } : {}) }), 'chirp', 0.4);
+    const tooMany = same.length >= (isFixed(kind) ? MOST_PIECES : MOST) ? same[0].id : state.props.filter((prop) => lasts(prop.kind)).length >= ALL ? state.props.find((prop) => lasts(prop.kind)).id : null;
+    return play(addProp(dropProp(state, tooMany), kind, x, y, { fresh: true, ...(isFixed(kind) ? { on: IN_AIR } : {}) }), 'chirp', 0.4);
   }
   if (FOOD[kind]) return play(addProp({ ...state, props: state.props.filter((prop) => prop.kind !== kind || prop.left === 1).filter((prop, _, all) => prop.kind !== kind || all.filter((p) => p.kind === kind).indexOf(prop) < PORTIONS - 1) }, kind, x, y), 'chirp', 0.4);
   const others = { ...state, props: state.props.filter((prop) => prop.kind !== kind && !(HELD.includes(kind) && HELD.includes(prop.kind))) };
@@ -243,7 +261,7 @@ function take(state, { id, x, y }, tools) {
   if (group === 'ask' || !offers(group, name)) return state;
   if (name === 'butterfly') return choose(state, id, tools);
   if (HELD.includes(name)) return offer(noticing(state), name, { x, y }, true);
-  const given = offer(noticing(state), name, { x, y }, true), dy = 8 * sizeOf(state);
+  const given = offer(noticing(state), name, { x, y }, true), dy = (PIECES[name]?.h / 2 || 8) * sizeOf(state);
   return { ...given, grip: { what: given.props.at(-1).id, x, y, dx: 0, dy, moved: true } };
 }
 

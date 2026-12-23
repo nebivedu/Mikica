@@ -1,5 +1,6 @@
 import { clamp } from './raster.js';
-import { IN_AIR, isFixed, lasts } from './catalog.js';
+import { isFixed, lasts } from './catalog.js';
+import { hangOn, jointFor } from './joints.js';
 import { GRAVITY } from './moves.js';
 import { FLOOR } from './world.js';
 import { addBit, dropProp, play, setProp, sizeOf } from './state.js';
@@ -19,8 +20,11 @@ const lifeOf = (prop) => (lasts(prop.kind) ? Infinity : prop.held ? IN_HAND : pr
 function movedProp(state, prop, others, tools) {
   if (prop.held) return followCursor(state, prop, tools);
   const { grip } = state;
-  if (grip?.what === prop.id && grip.moved) return { x: state.cursor.x + (grip.dx ?? 0), y: state.cursor.y + (grip.dy ?? 0), on: null, vx: 0, vy: 0, hidden: false };
-  if (isFixed(prop.kind)) return hangUp(state, prop, tools);
+  if (grip?.what === prop.id && grip.moved) {
+    const at = { x: state.cursor.x + (grip.dx ?? 0), y: state.cursor.y + (grip.dy ?? 0) }, joint = isFixed(prop.kind) && jointFor(prop, at, others, tools.world, sizeOf(state));
+    return { ...at, ...(joint ? { x: joint.x, y: joint.y } : {}), on: null, tie: null, vx: 0, vy: 0, hidden: false }; // a piece shows already where it would click in
+  }
+  if (isFixed(prop.kind)) return hangOn(prop, others, tools.world, sizeOf(state));
   if (prop.kind === 'butterfly') return flutter(state, prop, tools);
   if (prop.on === null) return fall(state, prop, others, tools);
   const base = supportOf(state, prop, others, tools), x = prop.x + (base ? base.left - (prop.ledgeLeft ?? base.left) : 0);
@@ -38,12 +42,6 @@ function supportOf(state, prop, others, { base, ledges }) {
   if (window) return { ...window, hidden: !base.some((s) => s.id === prop.on && prop.x >= s.x0 - 1 && prop.x <= s.x1 + 1) };
   const owner = others.find(({ id }) => id === ownerOf(prop.on)), top = owner && topsOf(owner, sizeOf(state)).find((s) => s.id === prop.on);
   return top && { ...top, hidden: owner.hidden };
-}
-
-/** Fixed to the wall, but never outside the screen, also when that gets smaller. */
-function hangUp(state, prop, { world }) {
-  const edge = 20 * sizeOf(state);
-  return { x: clamp(prop.x, edge, world.w - edge), y: clamp(prop.y, world.top + edge, world.floor), on: IN_AIR, vx: 0, vy: 0, hidden: false };
 }
 
 function followCursor(state, prop, { dt }) {

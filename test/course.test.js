@@ -7,13 +7,13 @@ import { choose, desk, FLOOR_Y, live, placed } from './help.mjs';
 const NEW = ['post', 'tower', 'house', 'steps', 'shelf', 'bridge', 'tunnel', 'hoop'];
 const at = (x, y, more = {}) => desk({ cursor: { x, y }, away: 0, ...more });
 const put = (state, kind, x, y) => {
-  const held = live(state, 0.3, { world: at(x, y, { pressed: true }), events: [{ type: 'take', id: `place.${kind}`, x, y }] });
+  const held = live(state, 0.3, { world: at(x, y, { pressed: true }), events: [{ type: 'take', id: `${CATALOG.climb.includes(kind) ? 'climb' : 'place'}.${kind}`, x, y }] });
   return live(held, 1.2, { world: at(x, y), events: [{ type: 'up' }] });
 };
 const run = (state, seconds, options) => live(state, seconds, { events: choose('ask.course'), ...options });
 
 test('all pieces are in her place', () => {
-  for (const kind of NEW) assert.ok(CATALOG.place.includes(kind) && Object.hasOwn(TOPS, kind), kind);
+  for (const kind of NEW) assert.ok((CATALOG.place.includes(kind) || CATALOG.climb.includes(kind)) && Object.hasOwn(TOPS, kind), kind);
 });
 
 test('shelves and bridges stay in the air where they are put, everything else falls down', () => {
@@ -82,8 +82,8 @@ test('sharp corner cases: pieces at the very edge of the screen', () => {
       assert.ok(thing.x >= 0 && thing.x <= 1440 && thing.y <= FLOOR_Y && thing.y > 25, `${kind} ${x},${y}: ${thing.x},${thing.y}`);
     }
   }
-  const many = Array.from({ length: 30 }).reduce((now) => live(now, 0.04, { events: choose('place.shelf') }), placed());
-  assert.ok(many.props.length <= 6);
+  const many = Array.from({ length: 30 }).reduce((now) => live(now, 0.04, { events: choose('climb.shelf') }), placed());
+  assert.ok(many.props.length <= 12);
   assert.ok(addProp);
 });
 

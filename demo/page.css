@@ -6,7 +6,7 @@ header { padding: clamp(24px, 4vw, 48px) max(5vw, 16px) clamp(20px, 3vw, 36px); 
 header > *, main section > * { max-width: 1240px; margin-inline: auto; }
 h1 { margin-block: 0; font-size: clamp(32px, 5vw, 52px); line-height: 1.05; letter-spacing: -.01em; text-wrap: balance; }
 header p { margin-block: 10px 20px; font-size: 17px; text-wrap: pretty; }
-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 6px max(5vw, 16px); background: var(--towel); overflow-x: auto; }
+nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 6px max(5vw, 16px); background: var(--towel); overflow-x: auto; scrollbar-width: none; }
 nav a { flex: none; padding: 10px 14px; border-radius: 8px; color: #fff; font-weight: 600; text-decoration: none; }
 nav a:hover { background: rgba(255, 255, 255, .18); }
 section { padding: clamp(28px, 4vw, 52px) max(5vw, 16px); }

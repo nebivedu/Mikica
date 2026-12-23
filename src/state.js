@@ -3,6 +3,7 @@ import { ALL, IN_AIR, isFixed, lasts } from './catalog.js';
 import { STAND } from './poses.js';
 import { STILL } from './springs.js';
 import { FLOOR } from './world.js';
+import { jointFor } from './joints.js';
 
 /** Points per dot. On a Retina screen every half point is one real pixel, so all of these stay sharp. */
 export const SIZES = Object.freeze({ small: 1, medium: 1.5, large: 2 });
@@ -14,7 +15,7 @@ export const HOUR = 3600;
 const share = (value, fallback) => (Number.isFinite(value) ? clamp(value, 0, 1) : fallback);
 
 const readThings = (things) => (Array.isArray(things) ? things : [])
-  .filter((item) => item && lasts(item.kind) && Number.isFinite(item.x) && Number.isFinite(item.y)).slice(0, ALL).map(({ kind, x, y }) => ({ kind, x, y }));
+  .filter((item) => item && lasts(item.kind) && Number.isFinite(item.x) && Number.isFinite(item.y)).slice(0, ALL).map(({ kind, x, y, tied }) => ({ kind, x, y, tied: tied === true }));
 
 /** Reads what was saved last time; anything damaged or missing falls back to a fresh start. */
 export function readSaved(saved, now) {
@@ -49,7 +50,7 @@ export function readSaved(saved, now) {
 
 export const writeSaved = (state, now) => JSON.stringify({
   at: now, needs: state.needs, settings: state.settings, notesRead: state.notesRead,
-  things: state.props.filter(({ kind }) => lasts(kind)).map(({ kind, x, y }) => ({ kind, x: Math.round(x), y: Math.round(y) })),
+  things: state.props.filter(({ kind }) => lasts(kind)).map(({ kind, x, y, tie }) => ({ kind, x: Math.round(x), y: Math.round(y), ...(tie ? { tied: true } : {}) })),
 });
 
 export function createState({ seed = 1, saved, now, lang, world, notes = [] }) {
@@ -71,7 +72,14 @@ export function createState({ seed = 1, saved, now, lang, world, notes = [] }) {
     wasAway: 0, nextMeow: 60, nextGift: 1500, recent: [],
   };
   // Her things come back a hair above where they stood and settle on whatever is there now.
-  return known.things.reduce((next, { kind, x, y }) => addProp(next, kind, clamp(x, 0, world.w), clamp(y, world.top + 20, world.floor) - (isFixed(kind) ? 0 : 2), isFixed(kind) ? { on: IN_AIR } : {}), born);
+  const back = known.things.reduce((next, { kind, x, y, tied }) => addProp(next, kind, clamp(x, 0, world.w), isFixed(kind) ? y : clamp(y, world.top + 20, world.floor) - 2, isFixed(kind) ? { on: IN_AIR, tied } : {}), born);
+  return back.props.filter(({ tied }) => tied).reduce((next, { id }) => tieAgain(next, id, world), back);
+}
+
+/** What hung together before the restart does so again, as long as the window is still in its place. */
+function tieAgain(state, id, world) {
+  const prop = propOf(state, id), others = state.props.filter((other) => other !== prop), joint = jointFor(prop, prop, others, world, sizeOf(state), 3);
+  return setProp(state, id, { ...(joint ?? {}), tied: undefined });
 }
 
 export const sizeOf = (state) => SIZES[state.settings.size];

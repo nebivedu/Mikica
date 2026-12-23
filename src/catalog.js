@@ -2,7 +2,8 @@
 export const CATALOG = Object.freeze({
   feed: ['fish', 'chicken', 'shrimp', 'kibble', 'churu', 'water'],
   play: ['yarn', 'mouse', 'laser', 'feather', 'butterfly', 'box', 'catnip'],
-  place: ['towel', 'cushion', 'post', 'tree', 'tower', 'house', 'steps', 'shelf', 'bridge', 'tunnel', 'hoop'],
+  place: ['towel', 'cushion', 'post', 'tree', 'tower', 'house', 'steps', 'tunnel', 'hoop'],
+  climb: ['scratcher', 'shelf', 'bridge', 'hammock'],
   decor: ['plant', 'fishbowl', 'books', 'parcel'],
   ask: ['come', 'sit', 'sleep', 'belly', 'zoomies', 'speak', 'gift', 'course'],
 });
@@ -20,6 +21,8 @@ export const TOPS = Object.freeze({
   steps: [{ at: -21, w: 20, h: 13 }, { at: 0, w: 20, h: 26 }, { at: 21, w: 20, h: 39 }],
   shelf: [{ at: 0, w: 54, h: 12 }],
   bridge: [{ at: 0, w: 122, h: 8 }],
+  hammock: [{ at: 0, w: 46, h: 8 }],
+  scratcher: [],
   tunnel: [],
   hoop: [],
   plant: [],
@@ -27,10 +30,18 @@ export const TOPS = Object.freeze({
 });
 /** Things that stay until somebody takes them away, also after a restart. */
 export const lasts = (kind) => kind === 'towel' || Object.hasOwn(TOPS, kind);
-/** Things that are fixed to the wall: they stay in the air where they are put. */
-export const isFixed = (kind) => kind === 'shelf' || kind === 'bridge';
+/** Pieces that hang on windows and on each other: how wide and high they are, and how high the edge is that lines up; 0 for what she climbs. */
+export const PIECES = Object.freeze({
+  scratcher: { w: 12, h: 84, level: 0 },
+  shelf: { w: 56, h: 12, level: 12 },
+  bridge: { w: 126, h: 32, level: 8 },
+  hammock: { w: 64, h: 24, level: 20 },
+});
+/** Things that are fixed: they stay in the air where they are put. */
+export const isFixed = (kind) => Object.hasOwn(PIECES, kind);
 export const IN_AIR = 'air';
 /** What she runs over, through and up when she is asked to run the course. */
-export const COURSE = Object.freeze(['steps', 'shelf', 'bridge', 'tunnel', 'hoop', 'tree', 'tower', 'house', 'post', 'parcel', 'books']);
+export const COURSE = Object.freeze(['steps', 'scratcher', 'shelf', 'bridge', 'hammock', 'tunnel', 'hoop', 'tree', 'tower', 'house', 'post', 'parcel', 'books']);
 export const MOST = 6; // of one kind
-export const ALL = 24;
+export const MOST_PIECES = 12; // of one kind that can be connected
+export const ALL = 32;

@@ -9,7 +9,7 @@ import { mouthAt } from './plans.js';
 import { isEmptyBowl } from './props.js';
 
 const PLACES = new Set(POSE_KEYS.filter((key) => /[XYR]$|^arch$|Length$|Floor$/.test(key) && !/^gaze|^patch|^twitch/.test(key)));
-const BIG = /^(box|towel|cushion|tree|plant|fishbowl|books|parcel|post|tower|house|steps|shelf|bridge|tunnel|hoop)-/; // she can be in, on or before them, so she is touched first
+const BIG = /^(box|towel|cushion|tree|plant|fishbowl|books|parcel|post|tower|house|steps|shelf|bridge|scratcher|hammock|tunnel|hoop)-/; // she can be in, on or before them, so she is touched first
 const TOUCHABLE = new Set(['yarn', 'mouse', 'note', 'rose', 'leaf', 'fish', 'chicken', 'shrimp', 'kibble', 'water', 'catnip', 'churu', 'feather']);
 const HELD_Z = 14, NEAR = 3; // dots around small things that still count as touching them
 
@@ -81,7 +81,9 @@ export function createScene() {
       case 'box': return [put('boxBack', 4), sprite(state, `${prop.id}:front`, 'boxFront', prop.x, prop.y, ['box', 'purrBox', 'duck'].includes(cat.motion) ? 12 : 5)];
       case 'towel': return [['', 'towelBack', 4], [':front', 'towelFront', 12]] // a little lower than the floor, so her outline stays inside
         .map(([end, art, z]) => sprite(state, prop.id + end, art, prop.x, prop.y + 2 * size, z));
-      case 'tree': case 'tower': case 'post': case 'steps': case 'shelf': case 'bridge': return [put(prop.kind, 3)];
+      case 'tree': case 'tower': case 'post': case 'steps': case 'shelf': case 'bridge': case 'scratcher': return [put(prop.kind, 3)];
+      case 'hammock': return [['', 'Back', 3], [':front', 'Front', 4]].map(([end, part, z]) => sprite(state, prop.id + end, prop.kind + part, prop.x, prop.y,
+        inHand ? 13 : z === 4 && String(cat.on).startsWith(prop.id) ? 12 : z));
       case 'house': case 'tunnel': case 'hoop': // she can be in there: then its front is drawn over her
         return [['', 'Back', 3], [':front', 'Front', 4]].map(([end, part, z]) => sprite(state, prop.id + end, prop.kind + part, prop.x, prop.y + 2 * size, // a little low, to cover her outline
           inHand ? 13 : z === 4 && cat.inside === prop.id ? 12 : z));

@@ -8,8 +8,8 @@ import { openStage } from '../demo/stage.js';
 function watch(scene) {
   const stage = openStage(Mikica, scene), seen = new Set();
   while (!stage.ended()) {
-    const frame = stage.step(), { motion, doing, on, things } = stage.cat.status();
-    [motion, doing, `on:${on}`, `things:${things.length}`, frame.stolen && 'stolen', frame.card && 'card'].forEach((what) => seen.add(what));
+    const frame = stage.step(), { motion, doing, on, things, step } = stage.cat.status();
+    [motion, doing, `on:${on}`, `things:${things.length}`, step, frame.stolen && 'stolen', frame.card && 'card'].forEach((what) => seen.add(what));
   }
   return seen;
 }

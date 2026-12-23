@@ -8,20 +8,30 @@ export const topsOf = (prop, size) => (TOPS[prop.kind] ?? []).map(({ at, w, h },
 });
 export const ownerOf = (id) => String(id).replace(/\++$/, '');
 
+const JOINT = 6, EVEN = 2; // dots between two edges, sideways and up, that she simply walks across
+/** Whether two surfaces are really one long one to her. */
+export const adjoins = (a, b, size) => a.id !== b.id && a.id !== FLOOR && b.id !== FLOOR && Math.abs(a.y - b.y) <= EVEN * size && Math.max(b.x0 - a.x1, a.x0 - b.x1) <= JOINT * size;
+
+/** Closes the narrow gaps between surfaces that join, so that she is always on one of them. */
+const withoutGaps = (surfaces, size) => surfaces.map((s) => surfaces.filter((other) => adjoins(other, s, size)).reduce((now, other) => ({
+  ...now, x0: other.x1 < s.x0 ? Math.min(now.x0, (other.x1 + s.x0) / 2) : now.x0, x1: other.x0 > s.x1 ? Math.max(now.x1, (other.x0 + s.x1) / 2) : now.x1,
+}), s));
+
 const AT_SIDE = 16; // dots from the side of the screen that her middle keeps
 
 /** Floor, windows and things she can get onto; levels beyond the side of the screen do not count. */
 export function surfacesWith(base, props, world, size) {
   const tops = props.filter((prop) => !prop.hidden).flatMap((prop) => topsOf(prop, size));
-  return [...base, ...tops.filter((top) => top.y >= world.top + HEAD_ROOM * size && top.x1 >= AT_SIDE * size && top.x0 <= world.w - AT_SIDE * size)
-    .map((top) => ({ ...top, x0: Math.max(0, top.x0), x1: Math.min(world.w, top.x1) }))];
+  const usable = tops.filter((top) => top.y >= world.top + HEAD_ROOM * size && top.y < world.floor - 3 * size && top.x1 >= AT_SIDE * size && top.x0 <= world.w - AT_SIDE * size)
+    .map((top) => ({ ...top, x0: Math.max(0, top.x0), x1: Math.min(world.w, top.x1) }));
+  return usable.length ? withoutGaps([...base, ...usable], size) : base;
 }
 
 /** Things ordered so that whatever carries something comes before what it carries. */
 export function byDepth(props) {
   const byId = new Map(props.map((prop) => [prop.id, prop]));
   const depth = (prop, n = 0) => {
-    const below = prop?.on && byId.get(ownerOf(prop.on));
+    const below = prop && byId.get(prop.tie?.to ?? ownerOf(prop.on));
     return below && n < props.length ? 1 + depth(below, n + 1) : 0;
   };
   return [...props].sort((a, b) => depth(a) - depth(b));

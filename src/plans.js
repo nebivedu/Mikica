@@ -3,7 +3,8 @@ import { bodyPoint, sizeOf } from './state.js';
 import { COURSE } from './catalog.js';
 import { DIGESTING, ENOUGH_MEALS, FULL } from './needs.js';
 import { standingOn } from './moves.js';
-import { routeTo } from './route.js';
+import { climbUpon, routeTo } from './route.js';
+import { footOf } from './climbs.js';
 import { surfaceBelow } from './things.js';
 import { NAP_COUNT } from './motions.js';
 
@@ -122,8 +123,18 @@ function upAndOver(state, thing, tools, pace) {
 
 const clawAt = (state, thing, tools, pace, secs) => [...reach(state, tools, thing, pace), chase(thing.id, 19, pace), stay('claw', secs, { face: thing.id, sound: 'claw' })];
 
+/** Sharpens her claws on a scratcher, standing before it or hanging on it, and climbs up when something is above it. */
+function scratcherPlan(state, mat, tools, pace, secs) {
+  const climb = tools.climbs.find(({ id }) => id === mat.id), size = sizeOf(state), foot = climb && footOf(climb, tools.surfaces, size);
+  if (!foot) return [stay('sit', 1)];
+  const stands = foot.y - mat.y < 34 * size, up = climb.to !== null;
+  return [...routeTo(state, tools, foot.id, climb.at, pace), ...(stands ? [go(climb.edge + climb.side * 14 * size, pace), { do: 'face', x: climb.edge }, stay('claw', secs, { sound: 'claw' })] : []),
+    ...(up || !stands ? climbUpon(climb, pace, { claw: stands ? 0 : secs }) : []), ...(pace === 'run' ? [] : up ? [stay('front', 4), stay('sit', tools.dice.between(4, 12))] : [stay('shake', 0.9)])];
+}
+
 /** How she takes one piece of a course, quickly. */
 export function piecePlan(state, piece, tools) {
+  if (piece.kind === 'scratcher') return scratcherPlan(state, piece, tools, 'run', 0.6);
   if (piece.kind === 'tunnel' || piece.kind === 'hoop') return through(state, piece, tools, 'run');
   return piece.kind === 'post' ? clawAt(state, piece, tools, 'run', 0.9) : upAndOver(state, piece, tools, 'run');
 }
@@ -145,6 +156,8 @@ const ENJOY = {
   tower: (state, thing, tools) => [...upAndOver(state, thing, tools, 'trot'), stay('front', 4), stay('loaf', tools.dice.between(15, 60))],
   house: (state, thing, tools) => (tools.dice.chance(0.75) ? housePlan(state, thing, tools) : bedPlan(state, thing, tools, tools.dice.between(40, 160))),
   steps: (state, thing, tools) => [...upAndOver(state, thing, tools, 'trot'), stay('front', tools.dice.between(4, 10))],
+  scratcher: (state, thing, tools) => scratcherPlan(state, thing, tools, 'trot', tools.dice.between(2.5, 4.5)),
+  hammock: (state, thing, tools) => bedPlan(state, thing, tools, tools.dice.between(60, 240)),
   shelf: (state, thing, tools) => [...routeTo(state, tools, thing.id, thing.x), stay('sit', 2), stay('perch', tools.dice.between(10, 35))],
   bridge: (state, thing, tools) => [...upAndOver(state, thing, tools, 'walk'), stay('lookDown', 1.6), go(thing.x), stay('sit', tools.dice.between(3, 9))],
   tunnel: (state, thing, tools) => through(state, thing, tools, 'trot'),

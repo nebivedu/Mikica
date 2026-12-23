@@ -6,6 +6,7 @@ import { menuOf, panelOf } from './menu.js';
 import { NOTES } from './words.js';
 import { FLOOR, readWorld } from './world.js';
 import { IN_AIR } from './catalog.js';
+import { onWindow } from './joints.js';
 
 const VOICE = /^(meow|chirp|mrrp)/, VOICE_LOUD = 0.75, PURR_LOUD = 0.4;
 const VARIANTS = { munch: 3, crunch: 3, lap: 3, claw: 2, chirp: 2, mrrp: 2 }; // recorded several times, so that it never sounds like a loop
@@ -50,7 +51,7 @@ export function create(options = {}) {
         sounds: state.sounds.filter(({ name }) => loud.of(name) > 0).map(({ name, volume }) => ({ name: variant(name), volume: volume * loud.of(name) })),
         purr: state.cat.motion.startsWith('purr') || state.cat.motion === 'bellyRub' ? loud.purr : 0, // how loud she purrs now
         card: state.card ? { text: state.card.text, x: head.x, y: head.y - 24 * sprites[0].scale } : null,
-        resting: state.cat.on === FLOOR && state.props.every(({ on }) => on === null || on === FLOOR || on === IN_AIR), // nothing depends on the windows
+        resting: state.cat.on === FLOOR && state.props.every(({ on, tie }) => on === null || on === FLOOR || (on === IN_AIR && !onWindow(tie))), // nothing depends on the windows
         cursor: state.stolen, // where she holds the cursor, or null
         delay: nextDelay(state),
       };
@@ -73,6 +74,6 @@ export function create(options = {}) {
     notes: () => [...notesNow()],
     setNotes(notes) { own = readNotes(notes); },
     save: (now) => writeSaved(state, now),
-    status: () => ({ doing: state.doing, motion: state.cat.motion, x: state.cat.x, y: state.cat.y, on: state.cat.on, needs: { ...state.needs }, props: state.props.map(({ kind }) => kind), things: state.props.map(({ kind, x, y, on }) => ({ kind, x, y, on })) }),
+    status: () => ({ doing: state.doing, step: state.plan[0]?.do ?? null, motion: state.cat.motion, x: state.cat.x, y: state.cat.y, on: state.cat.on, needs: { ...state.needs }, props: state.props.map(({ kind }) => kind), things: state.props.map(({ kind, x, y, on }) => ({ kind, x, y, on })) }),
   };
 }

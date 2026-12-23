@@ -46,7 +46,7 @@ enum SelfTest {
     private static func panel(_ engine: Engine) -> Bool {
         guard let care = engine.care(), engine.picture(care.face) != nil, care.needs.count == 4, !care.rows.isEmpty, !care.actions.isEmpty else { return false }
         let panel = CarePanel(CarePanel.Links(care: { engine.care() }, picture: { engine.picture($0) }, choose: { _ in }, pull: { _ in }, drop: {}, isOn: { $0.checked }, isHidden: { false }))
-        return care.tabs.count == 5 && care.tabs.allSatisfy { panel.test(page: $0.id) }
+        return care.tabs.count == 6 && care.tabs.allSatisfy { panel.test(page: $0.id) }
     }
 
     private static func clicks() -> Bool {

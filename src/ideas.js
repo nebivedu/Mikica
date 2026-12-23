@@ -6,6 +6,7 @@ import {
   bedPlan, boxPlan, catnipPlan, coursePlan, cupPlan, eatPlan, effect, enjoyPlan, FOOD, giftPlan, huntPlan, lickPlan, napPlan, PREY, scalePlan, stay, walkTo, washPlan, zoomies,
 } from './plans.js';
 import { routeTo, toFloor } from './route.js';
+import { footOf } from './climbs.js';
 
 const NOBODY = 240; // seconds without the user after which she keeps quiet and rather sleeps
 const mayMeow = (state, { world }) => state.clock > state.nextMeow && VOICES[state.settings.voice] && world.away < NOBODY;
@@ -67,10 +68,11 @@ function climbUp(state, tools) {
   return [...routeTo(state, tools, ledge.id, dice.between(ledge.x0 + 24 * size, ledge.x1 - 24 * size)), ...up];
 }
 
-const canReach = (state, prop, { surfaces }) => (isFixed(prop.kind) ? surfaces.some((s) => s.thing === prop.id) : prop.on !== null && !prop.hidden && surfaceUnder(surfaces, prop.on, prop.x) !== undefined);
+const canClimb = (prop, { surfaces, climbs }, size) => climbs.some((climb) => climb.id === prop.id && footOf(climb, surfaces, size) !== undefined);
+const canReach = (state, prop, tools, { surfaces } = tools) => (prop.kind === 'scratcher' ? canClimb(prop, tools, sizeOf(state)) : isFixed(prop.kind) ? surfaces.some((s) => s.thing === prop.id) : prop.on !== null && !prop.hidden && surfaceUnder(surfaces, prop.on, prop.x) !== undefined);
 const wants = (state, prop, tools) => canReach(state, prop, tools) && state.clock > (prop.refused ?? 0);
 /** Her towel, else her cushion or tree, when she can get there. */
-export const bedOf = (state, tools) => ['towel', 'cushion', 'tree'].map((kind) => state.props.find((p) => p.kind === kind && canReach(state, p, tools))).find(Boolean);
+export const bedOf = (state, tools) => ['towel', 'hammock', 'cushion', 'tree'].map((kind) => state.props.find((p) => p.kind === kind && canReach(state, p, tools))).find(Boolean);
 
 /** The next thing she does: {name, plan}. Food and toys first, then her own ideas. */
 export function nextIdea(state, tools) {

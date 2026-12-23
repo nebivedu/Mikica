@@ -139,13 +139,21 @@ function addClip(scene, box) {
   clips.push(clip); watcher.observe(figure);
   figure.clip = clip;
 }
+/** The first picture comes at once, so that no clip is ever an empty box. */
+function drawOnce(figure) {
+  if (figure.drawn) return;
+  figure.drawn = true;
+  figure.clip.show();
+}
 const watcher = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
   if (!isIntersecting) { playing.delete(target.clip); if (loud === target.clip) hush(); return; }
-  if (!quiet) playing.add(target.clip); else if (!target.drawn) { target.drawn = true; target.clip.show(); }
+  drawOnce(target);
+  if (!quiet) playing.add(target.clip);
 }), { threshold: 0.25 });
 
 const [star, rest] = [SCENES.find(({ id }) => id === 'course'), GROUPS.map((group) => ({ ...group, scenes: group.scenes.filter(({ id }) => id !== 'course') }))];
 addClip(star, document.getElementById('first'));
+drawOnce(document.querySelector('#first figure'));
 rest.forEach(({ id, title, scenes }) => {
   const section = document.createElement('section'), heading = document.createElement('h2'), box = document.createElement('div'), link = document.createElement('a');
   section.id = id; heading.textContent = title; box.className = 'clips'; section.append(heading, box);

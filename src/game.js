@@ -1,8 +1,9 @@
 import { clamp, lerp } from './raster.js';
-import { blend } from './poses.js';
+import { follow } from './springs.js';
 import { poseOf } from './motions.js';
 import { createDice } from './rng.js';
-import { FLOOR, surfacesOf } from './world.js';
+import { FLOOR, ledgesOf, surfacesOf } from './world.js';
+import { surfacesWith } from './things.js';
 import { begin, sizeOf, withCat } from './state.js';
 import { passTime } from './needs.js';
 import { MARGIN, MOVES, moveCat } from './moves.js';
@@ -29,7 +30,7 @@ function act(state, tools) {
   for (let n = 0; n < 8; n++) {
     if (!now.plan.length) {
       if (now.grip?.what === 'cat' && now.grip.moved) return now;
-      if (now.cat.on === null) return begin(now, 'fall', [{ do: 'air' }, stay('land', 0.32)]);
+      if (now.cat.on === null) return begin(now, 'fall', [{ do: 'air' }, stay('land', 0.36)]);
       const { name, plan } = nextIdea(now, tools);
       now = { ...begin(now, name, plan), recent: [name, ...now.recent].slice(0, 3) };
     }
@@ -42,59 +43,70 @@ function act(state, tools) {
 }
 
 /** Notices when somebody comes back after a long time. */
-function welcome(state, { world }) {
+function welcome(state, tools) {
+  const { world } = tools;
   const back = world.away < 3 && state.wasAway > LONG_AWAY;
   const seen = { ...state, wasAway: world.away < 3 ? 0 : Math.max(state.wasAway, world.away) };
-  return back && state.cat.on !== null && !state.grip ? interrupt(seen, 'greet', greetPlan(seen, state.cursor.x)) : seen;
+  return back && state.cat.on !== null && !state.grip ? interrupt(seen, 'greet', greetPlan(seen, state.cursor.x, tools)) : seen;
+}
+
+/** Looks somewhere for a while, then quickly somewhere else, as cats do. */
+function glance(clock) {
+  const n = Math.floor(clock / 2.3), odd = (k) => { const v = Math.sin(k * 127.1) * 43758.5453; return v - Math.floor(v); };
+  return { x: 1.5 * odd(n) - 0.75, y: 0.9 * odd(n + 0.37) - 0.4, near: 0 };
 }
 
 /** What her eyes follow: toys and food first, then a cursor that is near or moving. */
 function lookAt(state, { dt }) {
   const size = sizeOf(state), head = headAtPoint(state), { cat, cursor, clock } = state;
-  const lure = state.props.find((prop) => ['butterfly', 'laser', 'feather', 'churu', 'mouse', 'yarn'].includes(prop.kind) && (prop.kind !== 'yarn' || Math.abs(prop.vx) > 8));
+  const lure = state.stolen ?? state.props.find((prop) => ['butterfly', 'laser', 'feather', 'churu', 'mouse', 'yarn'].includes(prop.kind) && (prop.kind !== 'yarn' || Math.abs(prop.vx) > 8));
   const near = Math.hypot(cursor.x - head.x, cursor.y - head.y) / size;
   const target = lure ?? (near < 210 || (cursor.still < 1.5 && near < 420) ? cursor : null);
-  const wander = { x: 0.7 * Math.tanh(2.2 * Math.sin(0.62 * clock)), y: 0.4 * Math.sin(0.37 * clock), near: 0 };
   const aim = target ? {
     x: Math.tanh(((target.x - head.x) * cat.facing) / (70 * size)), y: Math.tanh((head.y - target.y) / (80 * size)),
     near: lure ? 0.95 : clamp(1.15 - near / 110, 0, 0.9),
-  } : wander;
-  const f = 1 - Math.exp(-dt * 7);
-  return { ...state, look: { x: lerp(state.look.x, aim.x, f), y: lerp(state.look.y, aim.y, f), near: lerp(state.look.near, aim.near, f) } };
+  } : glance(clock);
+  const f = 1 - Math.exp(-dt * 9), wild = clock < state.crazyUntil && state.doing === 'crazy';
+  return { ...state, look: { x: lerp(state.look.x, aim.x, f), y: lerp(state.look.y, aim.y, f), near: lerp(state.look.near, wild ? 1 : aim.near, f) } };
 }
 
-const SNAPPY = new Set(['walk', 'run', 'leap', 'kick', 'swipe', 'bat', 'scratch']);
+const TURN_TIME = { run: 0.15, trot: 0.2, leap: 0.14 };
 
+/** Turns her around when she wants to face the other way, and lets the springs carry her into the pose of the moment. */
 function animate(state, { dt }) {
-  const { cat } = state;
-  const motionT = cat.motionT + dt;
-  const goal = poseOf(cat.motion, motionT, state.clock, cat, state.look);
-  const pose = blend(state.pose, goal, 1 - Math.exp(-dt * (SNAPPY.has(cat.motion) ? 22 : 11)));
-  return { ...withCat(state, { motionT }), pose };
+  const { cat } = state, motionT = cat.motionT + dt;
+  const step = (2 * dt) / (state.doing === 'crazy' ? 0.13 : TURN_TIME[cat.motion] ?? 0.28);
+  const turn = cat.on === null && cat.motion === 'dangle' ? cat.facing : clamp(state.turn + cat.facing * step, -1, 1);
+  const goal = poseOf(cat.motion, motionT, state.clock, { ...cat, size: sizeOf(state) }, state.look);
+  return { ...withCat(state, { motionT }), turn, ...follow(state.pose, state.flow, goal, cat.motion, motionT, dt) };
 }
 
-const CALM = new Set(['sit', 'loaf', 'perch', 'flop', 'stand', 'box', 'love', 'stareAway', 'purrLoaf', 'purrSit', 'purrFlop', 'purrBox', 'beg']);
-export const FAST = 1 / 30, CALM_PACE = 1 / 12, DOZING = 1 / 8, SLOW = 1 / 4;
+export const FAST = 1 / 60, LIVELY = 1 / 30, CALM_PACE = 1 / 8, DOZING = 1 / 10, SLOW = 1 / 4;
+const BARELY = 0.4; // dots anything may move between two pictures
 
-/** Seconds until the next picture is worth drawing. */
+/** Seconds until the next picture is worth drawing: often while she moves, rarely while she hardly does. */
 export function nextDelay(state) {
   const { cat, cursor, pose } = state;
-  const near = Math.hypot(cursor.x - cat.x, cursor.y - cat.y + 40) < 130 * sizeOf(state) && cursor.still < 0.6;
   const things = state.props.some((prop) => prop.on === null || Math.abs(prop.vx) > 1 || prop.fuel > 0);
-  if (cat.on === null || state.grip || near || things || cat.motionT < 0.5) return FAST;
-  if (cat.motion === 'sleep' && pose.lid > 0.98) return state.bits.length ? DOZING : SLOW;
-  if (state.bits.length) return FAST;
-  return CALM.has(cat.motion) ? CALM_PACE : FAST;
-}
-
-/** One moment of Mikica's life: a new state from the old one. The old one is never changed. */
-export function step(state, world, events, dt) {
-  const dice = createDice(state.seed);
-  const tools = { world, dice, dt, surfaces: surfacesOf(world, sizeOf(state)) };
-  const start = { ...state, clock: state.clock + dt, sounds: [], card: state.card && state.clock < state.card.until ? state.card : null };
-  const touched = events.reduce((now, event) => handle(now, event, tools), trackCursor(start, tools));
-  const lived = [passTimeFor, moveProps, moveCat, welcome, feelStrokes, act, moveBits, snooze, lookAt, animate].reduce((now, part) => part(now, tools), touched);
-  return { ...lived, seed: dice.seed() };
+  if (cat.on === null || state.grip || state.stolen || things || Math.abs(state.turn) < 1 || state.clock - state.rode < 0.4) return FAST;
+  const near = Math.hypot(cursor.x - cat.x, cursor.y - cat.y + 40) < 130 * sizeOf(state) && cursor.still < 0.6;
+  const longest = near || (state.bits.length && cat.motion !== 'sleep') ? LIVELY : cat.motion === 'sleep' && pose.lid > 0.98 ? (state.bits.length ? DOZING : SLOW) : CALM_PACE;
+  return clamp(BARELY / Math.max(state.stir, 0.01), FAST, longest);
 }
 
 const passTimeFor = (state, { dt }) => passTime(state, dt);
+/** She only holds the cursor while she is playing with it. */
+const giveBack = (state) => (state.stolen && state.plan[0]?.do !== 'steal' ? { ...state, stolen: null } : state);
+const living = [moveCat, welcome, feelStrokes, act, giveBack, moveBits, snooze, lookAt, animate];
+
+/** One moment of Mikica's life: a new state from the old one. The old one is never changed. */
+export function step(state, world, events, dt) {
+  const dice = createDice(state.seed), size = sizeOf(state);
+  const base = surfacesOf(world, size), ledges = ledgesOf(world, size);
+  const toolsFor = ({ props }) => ({ world, dice, dt, base, ledges, surfaces: surfacesWith(base, props, world, size) });
+  const before = toolsFor(state);
+  const start = { ...state, clock: state.clock + dt, sounds: [], card: state.card && state.clock < state.card.until ? state.card : null };
+  const touched = events.reduce((now, event) => handle(now, event, before), trackCursor(start, before));
+  const moved = moveProps(passTimeFor(touched, before), before), tools = toolsFor(moved);
+  return { ...living.reduce((now, part) => part(now, tools), moved), seed: dice.seed() };
+}

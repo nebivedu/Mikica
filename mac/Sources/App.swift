@@ -2,7 +2,7 @@ import AppKit
 import ServiceManagement
 
 @MainActor
-final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class App: NSObject, NSApplicationDelegate {
     private let store = Store()
     private let desktop = Desktop()
     private let stage = Stage()
@@ -15,7 +15,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var sprites: [Sprite] = []
     private var last = ProcessInfo.processInfo.systemUptime
     private var due = 0.0
-    private var onFloor = true
+    private var resting = true
+    private var holding = false // she has the cursor
+    private var tug = 0.0
+    private var care: CarePanel?
+    private var link: AnyObject? // a CADisplayLink, which macOS 13 does not have yet
     private var hidden = false
     private var pausedAt: Date?
     private var reasons: Set<Reason> = []
@@ -43,6 +47,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sounds = Sounds(own: store.sounds, report: { log.log($0) })
         prepareTouch()
         prepareStatus()
+        prepareCare(engine)
+        prepareLink()
         watchSystem()
         fit()
         stage.show()
@@ -55,7 +61,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func options() -> [String: Any] {
         var options: [String: Any] = [
-            "world": desktop.world(onFloor: true, away: nil), "now": Date().timeIntervalSince1970,
+            "world": desktop.world(resting: true, away: nil), "now": Date().timeIntervalSince1970,
             "seed": Double(UInt32.random(in: 1...UInt32.max)), "notes": store.readNotes(),
             "lang": Locale.preferredLanguages.first?.hasPrefix("sl") == true ? "sl" : "en",
         ]
@@ -84,8 +90,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let engine, !hidden, pausedAt == nil else { return }
         let now = ProcessInfo.processInfo.systemUptime
         touch.settle()
-        let world = desktop.world(onFloor: onFloor, away: awayBefore)
+        care?.settle()
+        let world = desktop.world(resting: resting, away: awayBefore, tug: tug, busy: !stage.isVisible || care?.isOpen == true)
         awayBefore = nil
+        tug = 0
         guard let moment = engine.tick(world: world, seconds: now - last) else {
             if engine.errors > 200 { // something is badly wrong; better no cat than a broken one
                 store.log("Too many errors, closing")
@@ -95,12 +103,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         last = now
         ticks += 1
-        onFloor = moment.onFloor
+        resting = moment.resting
+        hold(moment.cursor)
         sprites = moment.sprites
         stage.draw(moment.sprites, card: moment.card, image: engine.image)
         moment.sounds.forEach { sounds?.play($0.name, volume: $0.volume) }
         sounds?.set(purring: moment.purring)
         updateTouch()
+        care?.refresh()
         if Date().timeIntervalSince(savedAt) > 60 { save() }
         schedule(stage.isVisible ? moment.delay : max(1, moment.delay)) // behind a full screen app her time just passes slower
     }
@@ -109,14 +119,48 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func schedule(_ delay: Double) {
         timer?.cancel()
         due = ProcessInfo.processInfo.systemUptime + delay
+        let inStep = delay < 0.025 && stage.isVisible && run(link: true) // together with the screen, for smooth movement
+        if !inStep { run(link: false) }
+        let pause = inStep ? 0.2 : delay // then the timer is only there in case the screen stops asking
         let next = DispatchSource.makeTimerSource(queue: .main)
-        next.schedule(deadline: .now() + delay, leeway: .milliseconds(Int(delay * 120)))
+        next.schedule(deadline: .now() + pause, leeway: .milliseconds(Int(pause * 120)))
         next.setEventHandler { [weak self] in
             // An app that gets no events may otherwise keep every temporary object of every picture.
             MainActor.assumeIsolated { autoreleasepool { self?.tick() } }
         }
         next.resume()
         timer = next
+    }
+
+    private func prepareLink() {
+        guard #available(macOS 14, *) else { return }
+        let made = stage.view.displayLink(target: self, selector: #selector(screenAsks(_:)))
+        made.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        made.isPaused = true
+        made.add(to: .main, forMode: .common)
+        link = made
+    }
+
+    /// Starts or stops the pictures that follow the screen; false when this Mac cannot do that.
+    @discardableResult
+    private func run(link wanted: Bool) -> Bool {
+        guard #available(macOS 14, *), let link = link as? CADisplayLink else { return false }
+        if link.isPaused == wanted { link.isPaused = !wanted }
+        return true
+    }
+
+    @objc private func screenAsks(_ sender: AnyObject) { autoreleasepool { tick() } }
+
+    /// Moves the real cursor along while she plays with it. The script gives it back within seconds,
+    /// or at once when a button is pressed or the hand pulls.
+    private func hold(_ place: CGPoint?) {
+        if let place {
+            Desktop.move(cursor: place)
+            if !holding { store.log("She caught the cursor at \(Int(place.x)), \(Int(place.y)); it is at \(Int(desktop.cursor.x)), \(Int(desktop.cursor.y))") }
+        } else if holding {
+            store.log("She let the cursor go")
+        }
+        holding = place != nil
     }
 
     private func save() {
@@ -138,6 +182,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func prepareTouch() {
         touch.onPress = { [weak self] in
             guard let self else { return }
+            self.care?.close()
             self.engine?.press(self.desktop.cursor)
             self.schedule(0)
         }
@@ -145,20 +190,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.engine?.release()
             self?.schedule(0)
         }
-        touch.onMenu = { [weak self] in self?.openMenu() }
-        touch.onMove = { [weak self] in self?.cursorMoved() }
+        touch.onMenu = { [weak self] in self?.openCare(at: NSEvent.mouseLocation) }
+        touch.onMove = { [weak self] in self?.cursorMoved(by: $0) }
         // Mouse movement over other apps; macOS asks no permission for it, only for keys.
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cursorMoved() }
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
+            let far = hypot(Double(event.deltaX), Double(event.deltaY))
+            MainActor.assumeIsolated { self?.cursorMoved(by: far) }
         }
     }
 
-    private func cursorMoved() {
+    private func cursorMoved(by far: Double) {
         guard !hidden, pausedAt == nil else { return }
+        if holding { tug += far }
         updateTouch()
         let place = desktop.cursor
         let near = sprites.contains { $0.id == "cat" && $0.frame.insetBy(dx: -40, dy: -40).contains(place) }
-        if near, due - ProcessInfo.processInfo.systemUptime > 0.04 { schedule(0.02) } // she notices at once, even asleep
+        let carried = !resting && NSEvent.pressedMouseButtons & 1 == 1 // perhaps a window with her or her things on it
+        if near || carried, due - ProcessInfo.processInfo.systemUptime > 0.04 { schedule(0.02) } // she notices at once, even asleep
     }
 
     private func updateTouch() {
@@ -178,18 +226,56 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ?? NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Mikica")
         item.button?.image = picture
         if picture == nil { item.button?.title = "M" }
-        let menu = NSMenu()
-        menu.delegate = self
-        item.menu = menu
+        item.button?.target = self
+        item.button?.action = #selector(statusClicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         status = item
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu, with: engine?.menu() ?? []) }
+    /// A click opens her panel, a right click the plain menu.
+    @objc private func statusClicked() {
+        guard let button = status?.button else { return }
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            care?.close()
+            let menu = NSMenu()
+            fill(menu, with: engine?.menu() ?? [])
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 5), in: button)
+        } else if care?.isOpen == true {
+            care?.close()
+        } else {
+            openCareFromStatus()
+        }
+    }
 
-    private func openMenu() {
-        let menu = NSMenu()
-        fill(menu, with: engine?.menu() ?? [])
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    private func openCareFromStatus() {
+        guard let bar = status?.button?.window?.frame else { return }
+        openCare(at: NSPoint(x: max(bar.maxX, bar.minX + 200), y: bar.minY - 5))
+    }
+
+    private func openCare(at corner: NSPoint) {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(corner) }) ?? desktop.screen else { return }
+        care?.open(corner: corner, on: screen.visibleFrame)
+    }
+
+    private func prepareCare(_ engine: Engine) {
+        care = CarePanel(CarePanel.Links(
+            care: { engine.care() },
+            picture: { engine.picture($0) },
+            choose: { [weak self] in self?.choose($0) },
+            pull: { [weak self] id in
+                guard let self else { return }
+                if self.hidden { self.set(hidden: false) }
+                engine.take(id, self.desktop.cursor)
+                self.schedule(0)
+            },
+            drop: { [weak self] in
+                engine.release()
+                self?.schedule(0)
+            },
+            isOn: { $0.id == "app.login" ? SMAppService.mainApp.status == .enabled : $0.checked },
+            isHidden: { [weak self] in self?.hidden ?? false }
+        ))
     }
 
     private func fill(_ menu: NSMenu, with items: [[String: Any]]) {
@@ -229,6 +315,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "app.login": toggleLogin()
         case "app.sounds": openSounds()
         case "app.notes": openNotes()
+        case "app.panel": openCareFromStatus()
+        case "app.close": care?.close()
         default:
             readNotesIfChanged()
             if hidden { set(hidden: false) }
@@ -241,6 +329,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hidden = wanted
         if wanted {
             timer?.cancel()
+            run(link: false)
             sounds?.set(purring: false)
             touch.cover(nil, on: .zero)
             stage.hide()
@@ -307,6 +396,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard pausedAt == nil else { return }
         pausedAt = Date()
         timer?.cancel()
+        run(link: false)
+        care?.close()
         sounds?.set(purring: false)
         save()
     }

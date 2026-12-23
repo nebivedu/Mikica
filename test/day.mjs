@@ -5,7 +5,7 @@ import { createState } from '../src/state.js';
 import { ACTS, EFFECTS } from '../src/acts.js';
 import { MOVES } from '../src/moves.js';
 
-const MENU = ['feed.fish', 'play.yarn', 'play.box', 'feed.kibble', 'play.catnip', 'play.butterfly', 'ask.zoomies', 'ask.gift', 'play.towel', 'play.mouse', 'feed.water', 'tidy', 'size.large', 'size.small'];
+const MENU = ['feed.fish', 'play.yarn', 'play.box', 'feed.kibble', 'play.catnip', 'play.butterfly', 'decor.parcel', 'place.tree', 'ask.zoomies', 'ask.gift', 'place.towel', 'decor.plant', 'place.cushion', 'decor.fishbowl', 'play.mouse', 'feed.water', 'tidy', 'size.large', 'size.small'];
 const KINDS = new Set([...Object.keys(MOVES), ...Object.keys(ACTS)]);
 
 /** Two hours of life with windows, toys, food and a user who comes and goes; checks every single step. */
@@ -22,7 +22,7 @@ export function liveTwoHours(seed) {
     state = step(state, desk(Math.floor(n / 600), n), events, 0.1);
     assert.ok(Number.isFinite(state.cat.x + state.cat.y + state.pose.headX), `broken at ${n}`);
     assert.ok(state.plan.every((item) => KINDS.has(item.do) && (item.do !== 'effect' || EFFECTS[item.what])));
-    assert.ok(state.props.length < 12 && state.bits.length <= 24);
+    assert.ok(state.props.length < 24 && state.bits.length <= 24);
     done.add(state.doing);
     motions.add(state.cat.motion);
   }

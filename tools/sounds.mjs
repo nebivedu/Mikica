@@ -80,6 +80,7 @@ const RECIPES = {
   lap: () => { const noise = noiseMaker(13), wet = resonator(); return hush(0.12, (t) => wet(noise(), 700 + 6000 * t, 240) * Math.exp(-t * 48) * Math.min(1, t * 300)); },
   thud: () => hush(0.16, (t) => Math.sin(2 * Math.PI * (95 - 180 * t) * t) * Math.exp(-t * 30)),
   plop: () => hush(0.12, (t) => Math.sin(2 * Math.PI * (210 - 500 * t) * t) * Math.exp(-t * 38)),
+  claw: () => { const noise = noiseMaker(17), nail = resonator(); return hush(0.34, (t) => nail(noise(), 1900 + 900 * Math.sin(t * 40), 1100) * (t % 0.11 < 0.075 ? 0.7 : 0.1) * Math.sin((Math.PI * t) / 0.34)); },
   hop: () => { const noise = noiseMaker(14), air = resonator(); return hush(0.16, (t) => air(noise(), 500 + 3000 * t, 700) * Math.sin(Math.PI * Math.min(1, t / 0.16))); },
   squeak: () => hush(0.14, (t) => Math.sin(2 * Math.PI * (1500 + 1400 * Math.sin((Math.PI * t) / 0.14)) * t) * Math.sin((Math.PI * t) / 0.14) * 0.6),
   crash: () => { const noise = noiseMaker(15); return hush(0.6, (t) => ([2100, 3170, 4230, 5290].reduce((sum, hz, n) => sum + Math.sin(2 * Math.PI * hz * t + n) * Math.exp(-t * (13 + 5 * n)), 0) * 0.3 + noise() * Math.exp(-t * 32))); },

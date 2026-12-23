@@ -2,7 +2,7 @@ import { clamp, clearCanvas, createCanvas, dotAt, drawLine, drawTriangle, drawTu
 import { COAT, furShader } from './fur.js';
 import { EYE, eyeDots } from './eyes.js';
 
-export const CAT_W = 124, CAT_H = 104, CAT_X = 62, CAT_GROUND = 80;
+export const CAT_W = 124, CAT_H = 130, CAT_X = 62, CAT_GROUND = 80;
 export const HEAD_RX = 13.5, HEAD_RY = 11.4;
 const HEAD_UNIT = HEAD_RX / 0.84;
 const PART = { tail: 1, farLeg: 2, body: 3, nearLeg: 4, ear: 5, inner: 6, head: 7, paw: 9, farPaw: 10 };
@@ -55,7 +55,8 @@ function drawPaw(canvas, x, y, far = false, turn = 0) {
 }
 
 function drawTail(canvas, pose, place) {
-  const [x0, y0] = [pose.hipX - pose.hipR * 0.72, pose.hipY + pose.hipR * 0.35];
+  const side = 1 - pose.front; // seen from the front her tail points away from us
+  const [x0, y0] = [pose.hipX - pose.hipR * 0.72 * side, pose.hipY + pose.hipR * 0.35];
   const count = 15, piece = pose.tailLength / count;
   const spheres = [];
   let [x, y, angle] = [x0, y0, Math.PI - pose.tail];
@@ -63,7 +64,7 @@ function drawTail(canvas, pose, place) {
     const [px, py] = place(x, Math.max(pose.tailFloor, y));
     spheres.push({ x: px, y: py, r: lerp(2.9, 2.1, n / (count - 1)) });
     angle -= pose.tailCurl / count + pose.tailWave * Math.sin((n / count) * 5) * 0.18;
-    x += Math.cos(angle) * piece;
+    x += Math.cos(angle) * piece * side;
     y = Math.max(pose.tailFloor, y + Math.sin(angle) * piece);
   }
   drawTube(canvas, spheres, PART.tail, furShader(pose.tailFront > 0.5 ? -0.13 : -0.02));

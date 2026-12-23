@@ -21,12 +21,19 @@ final class Desktop {
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anything)
     }
 
-    /// onFloor: nothing depends on the windows then, so they are read less often.
-    func world(onFloor: Bool, away: Double?) -> [String: Any] {
+    /// Puts the cursor somewhere, in points from the top left corner. Needs no permission, unlike clicking for somebody.
+    static func move(cursor place: CGPoint) {
+        CGWarpMouseCursorPosition(place)
+        CGAssociateMouseAndMouseCursorPosition(1) // or the mouse would not react for a quarter of a second
+    }
+
+    /// resting: nothing depends on the windows then, so they are read less often.
+    /// tug: how far the hand has pulled while Mikica holds the cursor. busy: she must not touch the cursor now.
+    func world(resting: Bool, away: Double?, tug: Double = 0, busy: Bool = false) -> [String: Any] {
         let frame = screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let visible = screen?.visibleFrame ?? frame
         let dragging = NSEvent.pressedMouseButtons & 1 == 1
-        let pause = onFloor ? 1.5 : dragging ? 0.03 : 0.4
+        let pause = resting ? 1.5 : dragging ? 0.012 : 0.4
         if Date().timeIntervalSince(read) > pause {
             windows = Desktop.readWindows()
             read = Date()
@@ -37,6 +44,7 @@ final class Desktop {
             "w": Double(frame.width), "h": Double(frame.height),
             "top": Double(frame.maxY - visible.maxY), "floor": Double(frame.maxY - visible.minY),
             "windows": windows, "cursor": ["x": Double(place.x), "y": Double(place.y)],
+            "pressed": busy || NSEvent.pressedMouseButtons != 0, "tug": tug,
             "away": away ?? Desktop.secondsIdle, "hour": Double(now.hour ?? 12) + Double(now.minute ?? 0) / 60,
         ]
     }

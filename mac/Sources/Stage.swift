@@ -7,6 +7,7 @@ import QuartzCore
 final class Stage {
     private let panel = Stage.makePanel()
     private let root = CALayer()
+    let view = NSView()
     private var layers: [String: CALayer] = [:]
     private var shown: [String: String] = [:]
     private var images: [String: CGImage] = [:]
@@ -32,7 +33,6 @@ final class Stage {
     }
 
     init() {
-        let view = NSView()
         view.layer = root // set before wantsLayer: the view hosts this layer and draws nothing itself
         view.wantsLayer = true
         panel.contentView = view
@@ -56,6 +56,8 @@ final class Stage {
             let layer = layers[sprite.id] ?? addLayer(sprite.id)
             if shown[sprite.id] != sprite.art, let made = picture(sprite, image) {
                 layer.contents = made
+                let dot = sprite.frame.width * scale / CGFloat(max(1, sprite.width)) // screen pixels for one of her dots
+                layer.magnificationFilter = dot == dot.rounded() ? .nearest : .linear
                 shown[sprite.id] = sprite.art
             }
             let frame = place(sprite.frame)
@@ -143,7 +145,7 @@ final class TouchPanel: NSView {
     var onPress: (() -> Void)?
     var onRelease: (() -> Void)?
     var onMenu: (() -> Void)?
-    var onMove: (() -> Void)?
+    var onMove: ((Double) -> Void)?
     private let panel = Stage.makePanel()
     private(set) var pressed = false
 
@@ -180,8 +182,8 @@ final class TouchPanel: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
-    override func mouseMoved(with event: NSEvent) { onMove?() }
-    override func mouseExited(with event: NSEvent) { onMove?() }
+    override func mouseMoved(with event: NSEvent) { onMove?(hypot(Double(event.deltaX), Double(event.deltaY))) }
+    override func mouseExited(with event: NSEvent) { onMove?(0) }
 
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control) {

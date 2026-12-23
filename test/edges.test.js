@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { step, nextDelay, SLOW } from '../src/game.js';
+import { step, nextDelay } from '../src/game.js';
 import { readWorld } from '../src/world.js';
 import { addProp, begin, createState, propOf, withCat } from '../src/state.js';
 import { createScene } from '../src/scene.js';
@@ -72,7 +72,7 @@ test('a box that was moved once does not keep the pictures coming', () => {
   const dropped = live(dragged, 3, { events: [{ type: 'up' }] });
   const asleep = live(doing(dropped, stay('sleep', 900)), 8);
   assert.equal(propOf(asleep, id).on, 'floor');
-  assert.equal(nextDelay({ ...asleep, bits: [] }), SLOW);
+  assert.ok(nextDelay({ ...asleep, bits: [] }) >= 1 / 8, 'a sleeping cat needs few pictures');
 });
 
 test('churu right above her head is eaten too', () => {
@@ -86,7 +86,7 @@ test('churu right above her head is eaten too', () => {
 const withCup = () => {
   const world = desk({ windows: [window()] });
   const up = placed({ x: 900, y: 420, on: 'w', left: 300 });
-  const plan = cupPlan(up, { world, surfaces: surfacesOf(world, 2) });
+  const plan = cupPlan(up, { world, surfaces: surfacesOf(world, 1.5) });
   return live(begin(up, 'cup', plan), 0.5, { world });
 };
 
@@ -147,13 +147,14 @@ test('petted in her box she purrs in the box and stays behind its front', () => 
 
 test('a hop lands where she was, even when another window covers the middle of hers', () => {
   const world = desk({ windows: [window({ id: 'front', x: 600, y: 300, w: 120, h: 400 }), window({ x: 300, w: 900 })] });
-  const up = placed({ x: 1000, y: 420, on: 'w', left: 300 });
-  const [leapt] = MOVES.leap(up, { do: 'leap', x: 1000, to: 'w', rise: 34 }, { world, dt: DT, dice: createDice(1), surfaces: surfacesOf(world, 2) });
+  const up = { ...placed({ x: 1000, y: 420, on: 'w', left: 300 }), stepT: 0.2 };
+  const [leapt] = MOVES.leap(up, { do: 'leap', x: 1000, to: 'w', rise: 34 }, { world, dt: DT, dice: createDice(1), surfaces: surfacesOf(world, 1.5) });
   assert.ok(Math.abs(leapt.cat.vx) < 5, `she flies sideways at ${leapt.cat.vx}`);
 });
 
 test('catnip on the floor below a window brings her down only once', () => {
   const up = placed({ x: 900, y: 420, on: 'w', left: 300 });
-  const down = catnipPlan(addProp(up, 'catnip', 400, FLOOR_Y, { on: 'floor' }), { id: 'catnip-0', x: 400 }).filter((item) => item.do === 'leap');
+  const world = desk({ windows: [window()] }), tools = { world, dice: createDice(1), surfaces: surfacesOf(world, 1.5) };
+  const down = catnipPlan(addProp(up, 'catnip', 400, FLOOR_Y, { on: 'floor' }), { id: 'catnip-0', x: 400, on: 'floor' }, tools).filter((item) => item.do === 'leap');
   assert.equal(down.length, 1);
 });

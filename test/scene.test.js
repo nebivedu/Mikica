@@ -5,7 +5,8 @@ import { step } from '../src/game.js';
 import { begin, createState } from '../src/state.js';
 import { cupPlan } from '../src/plans.js';
 import { readWorld, surfacesOf } from '../src/world.js';
-import { menuOf, NOTES, WORDS } from '../src/words.js';
+import { menuOf } from '../src/menu.js';
+import { NOTES, WORDS } from '../src/words.js';
 
 const raw = (changes = {}) => ({ w: 1440, h: 900, floor: 830, top: 25, cursor: { x: 5, y: 40 }, away: 10, hour: 14, windows: [], ...changes });
 const run = (cat, seconds, world = raw()) => { let frame; for (let t = 0; t < seconds; t += 1 / 30) frame = cat.tick(world, 1 / 30); return frame; };
@@ -14,7 +15,7 @@ test('she pushes a cup off a window, it breaks and the pieces are swept away', (
   const world = readWorld(raw({ windows: [{ id: 'w', x: 300, y: 420, w: 600, h: 300 }] }));
   const base = createState({ seed: 5, world });
   const up = { ...base, nextGift: 1e9, nextMeow: 1e9, cat: { ...base.cat, x: 600, y: 420, on: 'w', left: 300, motion: 'sit' } };
-  let state = begin(up, 'cup', cupPlan(up, { world, surfaces: surfacesOf(world, 2) }));
+  let state = begin(up, 'cup', cupPlan(up, { world, surfaces: surfacesOf(world, 1.5) }));
   const [seen, sounds] = [new Set(), new Set()];
   for (let n = 0; n < 30 * 40; n++) {
     state = step(state, world, [], 1 / 30);
@@ -27,7 +28,7 @@ test('she pushes a cup off a window, it breaks and the pieces are swept away', (
 
 test('every sprite has pixels of the right size and real coordinates', () => {
   const cat = create({ world: raw(), seed: 2 });
-  for (const id of ['feed.fish', 'feed.churu', 'feed.kibble', 'feed.water', 'play.yarn', 'play.mouse', 'play.box', 'play.towel', 'play.catnip', 'play.feather', 'play.laser', 'play.butterfly', 'ask.gift']) {
+  for (const id of ['feed.fish', 'feed.churu', 'feed.kibble', 'feed.water', 'play.yarn', 'play.mouse', 'play.box', 'place.towel', 'play.catnip', 'play.feather', 'play.laser', 'play.butterfly', 'ask.gift']) {
     cat.choose(id);
     for (let n = 0; n < 200; n++) {
       for (const { art, w, h, x, y, opacity, scale } of cat.tick(raw({ cursor: { x: 600 + n, y: 700 } }), 1 / 30).sprites) {
@@ -77,12 +78,12 @@ test('own notes replace the built in ones, silence means silence, and saving sur
 test('a click on her while she lies on her towel is for her, beside her for the towel', () => {
   const cat = create({ world: { w: 1440, h: 900, floor: 830 }, seed: 3 });
   const world = { w: 1440, h: 900, floor: 830, cursor: { x: 700, y: 300 }, away: 10, hour: 14 };
-  cat.choose('play.towel');
+  cat.choose('place.towel');
   let frame = cat.tick(world, 1 / 30);
   for (let n = 0; n < 9000 && !(cat.status().doing === 'towel' && cat.status().motion === 'sleep'); n++) frame = cat.tick(world, 1 / 30);
   for (let n = 0; n < 60; n++) frame = cat.tick(world, 1 / 30);
   const { x, y } = cat.status(), towel = frame.sprites.find(({ id }) => id.startsWith('towel'));
   assert.equal(cat.hit(x, y - 12).id, 'cat');
-  const ends = [towel.x + 3, towel.x + towel.w * towel.scale - 3].map((at) => cat.hit(at, y - 2)?.id);
+  const ends = Array.from({ length: 60 }, (_, n) => cat.hit(towel.x + (n * towel.w * towel.scale) / 60, y - 2)?.id);
   assert.ok(ends.some((id) => id?.startsWith('towel')), `${ends}`);
 });

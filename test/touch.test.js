@@ -41,7 +41,7 @@ test('a double click makes her hop, too many clicks offend her', () => {
 });
 
 test('a click wakes her gently', () => {
-  const asleep = go(ready(), 7, [{ type: 'choose', id: 'ask.sleep' }]);
+  const asleep = go(ready(), 12, [{ type: 'choose', id: 'ask.sleep' }]);
   assert.equal(asleep.cat.motion, 'sleep');
   assert.equal(tap(asleep).doing, 'wake');
 });

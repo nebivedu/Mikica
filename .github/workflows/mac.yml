@@ -12,8 +12,12 @@ permissions:
 
 jobs:
   app:
-    runs-on: macos-15
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel] # both kinds of Mac; each builds the app for both
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: Behaviour tests
@@ -29,21 +33,28 @@ jobs:
         run: |
           mkdir -p shots
           echo "Something to sit on" > "$RUNNER_TEMP/note.txt" && open -a TextEdit "$RUNNER_TEMP/note.txt" || true
-          open -n dist/Mikica.app --args --do play.box,feed.fish,note,ask.sleep
+          open -n dist/Mikica.app --args --do app.panel,app.close,decor.parcel,place.towel,play.catnip
           sleep 4
           pid=$(pgrep -x Mikica)
-          for n in 1 2 3 4 5 6; do screencapture -x "shots/$n.png" || true; sleep 8; done
           seconds() { ps -o cputime= -p "$pid" | awk -F'[:.]' '{ print $1 * 60 + $2 + $3 / 100 }'; }
-          sleep 8; before=$(seconds); sleep 30; after=$(seconds)
-          echo "Asleep: $(echo "($after - $before) * 100 / 30" | bc -l | cut -c1-5) % of one core, $(( $(ps -o rss= -p "$pid") / 1024 )) MB" | tee shots/load.txt
+          share() { echo "$1: $(echo "($3 - $2) * 100 / 30" | bc -l | cut -c1-5) % of one core, $(( $(ps -o rss= -p "$pid") / 1024 )) MB" | tee -a shots/load.txt; }
+          for n in $(seq 10 25); do screencapture -x "shots/$n.png" || true; sleep 3; done
+          before=$(seconds); sleep 30; share "Running wild on catnip" "$before" "$(seconds)"
+          for n in $(seq 26 30); do screencapture -x "shots/$n.png" || true; sleep 2; done
+          kill "$pid"; sleep 1
+          open -n dist/Mikica.app --args --do ask.sleep
+          sleep 25; pid=$(pgrep -x Mikica)
+          before=$(seconds); sleep 30; share "Asleep" "$before" "$(seconds)"
+          screencapture -x shots/31.png || true
           cat "$HOME/Library/Application Support/Mikica/mikica.log" | tee shots/log.txt
           if grep -qi "error" shots/log.txt; then echo "Errors in the log"; exit 1; fi
           grep -q "visible: true" shots/log.txt || { echo "She thinks nobody can see her"; exit 1; }
+          grep "cursor" shots/log.txt || echo "She never caught the cursor"
           kill "$pid"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: Mikica
+          name: Mikica-${{ matrix.mac }}
           path: |
             dist/Mikica.zip
             shots
@@ -61,5 +72,5 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Mikica
+          name: Mikica-macos-15
       - run: gh release create "$TAG" dist/Mikica.zip --verify-tag --title "Mikica $TAG" --notes "" || gh release upload "$TAG" dist/Mikica.zip --clobber

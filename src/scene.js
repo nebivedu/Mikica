@@ -1,17 +1,32 @@
 import { ART, eaten, mirrored, YARN_FRAMES } from './art.js';
+import { BOWL_FRAMES } from './decor.js';
 import { CAT_GROUND, CAT_H, CAT_W, CAT_X, createCatCanvas, drawCat } from './drawcat.js';
 import { POSE_KEYS } from './poses.js';
+import { MOTIONS } from './motions.js';
+import { turned } from './springs.js';
 import { sizeOf } from './state.js';
 import { mouthAt } from './plans.js';
 import { isEmptyBowl } from './props.js';
 
 const PLACES = new Set(POSE_KEYS.filter((key) => /[XYR]$|^arch$|Length$|Floor$/.test(key) && !/^gaze|^patch|^twitch/.test(key)));
-const BIG = /^(box|towel)/; // things she can be in or on, so she is touched before them
+const BIG = /^(box|towel|cushion|tree|plant|fishbowl|books|parcel)-/; // she can be in, on or before them, so she is touched first
 const TOUCHABLE = new Set(['yarn', 'mouse', 'note', 'rose', 'leaf', 'fish', 'chicken', 'shrimp', 'kibble', 'water', 'catnip']);
 const HELD_Z = 14, NEAR = 3; // dots around small things that still count as touching them
 
 /** Rounded pose: while it stays the same, her picture does not have to be drawn again. */
-const keyOf = (pose, facing) => POSE_KEYS.map((key) => Math.round(pose[key] * (PLACES.has(key) ? 2 : 20))).join() + facing;
+const keyOf = (pose, facing) => POSE_KEYS.map((key) => Math.round(pose[key] * (PLACES.has(key) ? 3 : 24))).join() + facing;
+
+const sideOf = (state) => (state.turn >= 0 ? 1 : -1);
+
+/** She in one of her poses, cut out without the empty space around her. */
+function portrait(name) {
+  const canvas = drawCat(createCatCanvas(), MOTIONS[name](name === 'yawn' || name === 'meow' ? 0.9 : 0.4, { phase: 0.12, swing: 0, reach: 0, nap: 0 }));
+  const filled = Array.from(canvas.color.keys()).filter((at) => canvas.color[at]);
+  const columns = filled.map((at) => at % CAT_W), rows = filled.map((at) => Math.floor(at / CAT_W));
+  const [left, top] = [columns.reduce((a, b) => Math.min(a, b)), rows.reduce((a, b) => Math.min(a, b))];
+  const [w, h] = [columns.reduce((a, b) => Math.max(a, b)) - left + 1, rows.reduce((a, b) => Math.max(a, b)) - top + 1];
+  return { w, h, dots: Uint32Array.from({ length: w * h }, (_, at) => canvas.color[(top + Math.floor(at / w)) * CAT_W + left + (at % w)]) };
+}
 
 /** Keeps the picture of Mikica and of every prop, each drawn only when it changes. */
 export function createScene() {
@@ -20,13 +35,13 @@ export function createScene() {
   const pictures = new Map(Object.entries(ART));
   let [drawnKey, drawn, last] = ['', 0, []];
 
-  const redraw = ({ pose, cat }) => {
-    const key = keyOf(pose, cat.facing);
+  const redraw = (state) => {
+    const pose = turned(state.pose, Math.abs(state.turn)), facing = sideOf(state), key = keyOf(pose, facing);
     if (key === drawnKey) return;
     drawnKey = key;
     drawn += 1;
     drawCat(canvas, pose);
-    if (cat.facing > 0) shown.set(canvas.color);
+    if (facing > 0) shown.set(canvas.color);
     else for (let at = 0; at < shown.length; at++) shown[at] = canvas.color[at - (at % CAT_W) + (CAT_W - 1 - (at % CAT_W))];
   };
 
@@ -48,8 +63,9 @@ export function createScene() {
   };
 
   const propSprites = (state, prop) => {
-    const { cat, cursor } = state, size = sizeOf(state);
-    const put = (art, z = 6, more) => sprite(state, prop.id, art, prop.x, prop.y, z, more);
+    if (prop.hidden) return []; // its window is behind another one
+    const { cat, cursor } = state, size = sizeOf(state), inHand = state.grip?.what === prop.id && state.grip.moved;
+    const put = (art, z = 6, more) => sprite(state, prop.id, art, prop.x, prop.y, inHand ? 13 : z, more);
     switch (prop.kind) {
       case 'yarn': return [put(`yarn${((Math.round((prop.angle / (Math.PI * 2)) * YARN_FRAMES) % YARN_FRAMES) + YARN_FRAMES) % YARN_FRAMES}`)];
       case 'mouse': return [put(picture('mouse', { flip: prop.heading > 0 }))];
@@ -61,9 +77,12 @@ export function createScene() {
       }
       case 'feather': return [put('feather', HELD_Z, { anchor: 'middle' }), ...[1, 2, 3, 4, 5, 6].map((n) =>
         sprite(state, `${prop.id}:${n}`, 'stringDot', cursor.x + ((prop.x - cursor.x) * n) / 7, cursor.y + ((prop.y - 5 * size - cursor.y) * n) / 7, HELD_Z - 1, { anchor: 'middle' }))];
-      case 'box': return [put('boxBack', 4), sprite(state, `${prop.id}:front`, 'boxFront', prop.x, prop.y, cat.motion === 'box' || cat.motion === 'purrBox' ? 12 : 5)];
+      case 'box': return [put('boxBack', 4), sprite(state, `${prop.id}:front`, 'boxFront', prop.x, prop.y, ['box', 'purrBox', 'duck'].includes(cat.motion) ? 12 : 5)];
       case 'towel': return [['', 'towelBack', 4], [':front', 'towelFront', 12]] // a little lower than the floor, so her outline stays inside
         .map(([end, art, z]) => sprite(state, prop.id + end, art, prop.x, prop.y + 2 * size, z));
+      case 'tree': return [put('tree', 3)];
+      case 'cushion': case 'plant': case 'books': case 'parcel': return [put(prop.kind, 5)];
+      case 'fishbowl': return [put(`fishbowl${Math.floor(state.clock / 0.6) % BOWL_FRAMES}`, 5)];
       case 'kibble': case 'water': return [put(isEmptyBowl(prop) ? `${prop.kind}Empty` : prop.kind, 11)];
       default: return prop.left <= 0 ? [] : [put(picture(prop.kind, { left: prop.left, fromRight: cat.x > prop.x }))];
     }
@@ -73,7 +92,7 @@ export function createScene() {
   const sprites = (state) => {
     redraw(state);
     const { cat } = state, size = sizeOf(state);
-    const middle = cat.facing > 0 ? CAT_X : CAT_W - CAT_X;
+    const middle = sideOf(state) > 0 ? CAT_X : CAT_W - CAT_X;
     const her = { id: 'cat', art: `cat#${drawn}`, x: cat.x - middle * size, y: cat.y - CAT_GROUND * size, w: CAT_W, h: CAT_H, scale: size, z: 10, opacity: 1 };
     const mouth = mouthAt(state);
     const carried = cat.carry ? [sprite(state, 'carry', picture(cat.carry), mouth.x, mouth.y, 11, { anchor: 'middle' })] : [];
@@ -82,17 +101,27 @@ export function createScene() {
     return last;
   };
 
+  /** Size of a picture. pose:sit and the like are small portraits of her, drawn when first asked for. */
+  const measure = (art) => {
+    const pose = /^pose:(\w+)$/.exec(art)?.[1];
+    if (pose && Object.hasOwn(MOTIONS, pose) && !pictures.has(art)) pictures.set(art, portrait(pose));
+    const found = pictures.get(art);
+    return found ? { w: found.w, h: found.h } : null;
+  };
+
   /** RGBA bytes of a picture named by a sprite. */
   const pixels = (art) => {
+    measure(art);
     const dots = String(art).startsWith('cat#') ? shown : pictures.get(art)?.dots;
     return dots ? new Uint8Array(dots.buffer, dots.byteOffset, dots.byteLength) : null;
   };
 
-  const onCat = (her, x, y) => {
-    const [col, row] = [Math.floor((x - her.x) / her.scale), Math.floor((y - her.y) / her.scale)];
+  /** Is there a dot of this picture at the point, or right next to it? */
+  const onDots = (item, dots, x, y) => {
+    const [col, row] = [Math.floor((x - item.x) / item.scale), Math.floor((y - item.y) / item.scale)];
     for (const [dx, dy] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
       const [cx, cy] = [col + dx, row + dy];
-      if (cx >= 0 && cy >= 0 && cx < her.w && cy < her.h && shown[cy * her.w + cx]) return true;
+      if (cx >= 0 && cy >= 0 && cx < item.w && cy < item.h && dots[cy * item.w + cx]) return true;
     }
     return false;
   };
@@ -103,9 +132,9 @@ export function createScene() {
       && x >= left - NEAR * scale && x <= left + (w + NEAR) * scale && y >= top - NEAR * scale && y <= top + (h + NEAR) * scale);
     if (small) return small;
     const her = last.find(({ id }) => id === 'cat');
-    if (her && onCat(her, x, y)) return her;
-    return last.find(({ id, x: left, y: top, w, h, scale }) => BIG.test(id) && x >= left && x <= left + w * scale && y >= top && y <= top + h * scale) ?? null;
+    if (her && onDots(her, shown, x, y)) return her;
+    return last.findLast((item) => BIG.test(item.id) && onDots(item, pictures.get(item.art).dots, x, y)) ?? null;
   };
 
-  return { sprites, pixels, hit };
+  return { sprites, pixels, measure, hit };
 }

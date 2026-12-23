@@ -7,7 +7,7 @@ export const STAND = Object.freeze({
   nfX: 9, nfY: 0, ffX: 14, ffY: 0, nhX: -14, nhY: 0, fhX: -8, fhY: 0,
   frontLegs: 1, hindLegs: 1, pawsUp: 0, peekL: 0, peekR: 0, peekX: 12,
   tail: 0.9, tailCurl: -0.5, tailWave: 0, tailLength: 27, tailFloor: 2.4, tailFront: 0,
-  patchX: 0.55, patchY: -1, breath: 0, spin: 0,
+  patchX: 0.55, patchY: -1, breath: 0, spin: 0, front: 0,
   gazeX: 0, gazeY: 0, near: 0.35, lid: 0, wink: 0, joy: 0, cross: 0,
   mouth: 0, tongue: 0, ears: 0, twitchL: 0, twitchR: 0, whiskers: 0,
 });
@@ -52,6 +52,58 @@ export const BOW = of({
 export const LEAP = of({
   hipX: -13, hipY: 14, hipR: 7.2, chestX: 9, chestY: 19, chestR: 7.2, headX: 10, headY: 10.5, yaw: 0.45, roll: 0.1,
   nfX: 23, nfY: 13, ffX: 26, ffY: 16, nhX: -24, nhY: 1, fhX: -21, fhY: -1, tail: 0.2, tailCurl: 0.3, near: 0.9, tailFloor: -20,
+});
+
+/** Straight up: as long as she can make herself, paws towards the edge above. */
+export const TALL = of({
+  hipX: -4, hipY: 12, hipR: 7.2, chestX: 1, chestY: 31, chestR: 6.8, midR: 6.5, headX: 1, headY: 12.5, yaw: 0.35, nod: 0.14,
+  nfX: 11, nfY: 46, ffX: 16, ffY: 48, nhX: -8, nhY: -4, fhX: -2, fhY: -5, tail: -1.1, tailCurl: 0.3, near: 0.95, gazeY: 0.9, tailFloor: -40,
+});
+
+/** The highest point of a jump: everything pulled in. */
+export const TUCK = of({
+  hipX: -9, hipY: 15, chestX: 8, chestY: 18, headX: 10, headY: 10.5, yaw: 0.45, arch: 2, nfX: 13, nfY: 9, ffX: 17, ffY: 10,
+  nhX: -7, nhY: 7, fhX: -2, fhY: 7, tail: 0.6, tailCurl: 0.2, near: 0.9, tailFloor: -30,
+});
+
+/** Coming down: front paws first. */
+export const REACH = of({
+  hipX: -10, hipY: 22, chestX: 8, chestY: 15, headX: 10, headY: 10, yaw: 0.45, nod: -0.12, nfX: 15, nfY: -1, ffX: 19, ffY: 0,
+  nhX: -13, nhY: 9, fhX: -8, fhY: 10, tail: 1.2, tailCurl: 0.3, near: 0.95, gazeY: -0.7, tailFloor: -30,
+});
+
+export const HANG_DROP = 46; // dots from the edge down to her feet when she has caught it
+/** Hanging from an edge at height 0 by her front paws, eyes just above it. */
+export const HANG = of({
+  hipX: -3, hipY: -28, hipR: 7.6, chestX: 0, chestY: -11, chestR: 7, midR: 6.9, headX: 0, headY: 13, yaw: 0.4, nod: 0.08,
+  nfX: 13, nfY: 0, ffX: 18, ffY: 0, nhX: -5, nhY: -43, fhX: 2, fhY: -42, tail: -1.15, tailCurl: 0.3, tailLength: 22, near: 1, ears: 0.15, tailFloor: -46,
+});
+/** Half way up: chest over the edge, hind legs still looking for something to stand on. */
+export const HAUL = of({
+  hipX: -7, hipY: -9, hipR: 7.6, chestX: 7, chestY: 9, chestR: 7.2, headX: 7, headY: 11, yaw: 0.45,
+  nfX: 11, nfY: 0, ffX: 17, ffY: 0, nhX: -12, nhY: -22, fhX: -3, fhY: -17, tail: 0.2, tailCurl: 0.4, near: 0.9, ears: 0.2, tailFloor: -40,
+});
+
+export const GATHER = of({
+  hipX: -10, hipY: 8.6, hipR: 8, chestX: 7, chestY: 9.6, headX: 8, headY: 10, nod: 0.12, yaw: 0.45, nfX: 10, ffX: 15, nhX: -7, fhX: -2,
+  tail: 0.1, tailCurl: -0.2, near: 0.95, gazeY: 0.5, patchY: -2,
+});
+
+export const SKID = of({
+  hipX: -13, hipY: 10, hipR: 7.8, chestX: 5, chestY: 14.5, headX: 7, headY: 12, yaw: 0.45, nfX: 17, ffX: 22, nhX: -4, fhX: 1,
+  tail: 0.9, tailCurl: 0.6, near: 0.9, ears: 0.35,
+});
+
+/** Flat on the floor with the hind legs out behind her. */
+export const SPLOOT = of({
+  hipX: -12, hipY: 6.6, hipR: 7, chestX: 6, chestY: 6.8, chestR: 7.2, midR: 6.6, headX: 11, headY: 5.4, yaw: 0.3, lid: 0.4,
+  nfX: 21, nfY: 0, ffX: 25, ffY: 0, nhX: -27, nhY: 0, fhX: -23, fhY: 0, tail: 0.25, tailCurl: 0.4, patchY: -2,
+});
+
+/** On tiptoe with a round back, as when something startles her. */
+export const ARCH = of({
+  hipX: -8, hipY: 19, chestX: 6, chestY: 19, arch: 5, midR: 7.4, headX: 11, headY: 7, yaw: 0.4, nfX: 7, ffX: 11, nhX: -10, fhX: -5,
+  tail: 1.5, tailCurl: 0.1, ears: 0.8, near: 1,
 });
 
 export const DROP = of({

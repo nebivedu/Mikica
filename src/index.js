@@ -2,8 +2,9 @@ import { nextDelay, step } from './game.js';
 import { createScene } from './scene.js';
 import { createState, writeSaved } from './state.js';
 import { headAtPoint } from './touch.js';
-import { menuOf, NOTES } from './words.js';
-import { readWorld } from './world.js';
+import { menuOf, panelOf } from './menu.js';
+import { NOTES } from './words.js';
+import { FLOOR, readWorld } from './world.js';
 
 const LOUDNESS = { off: 0, quiet: 0.45, normal: 0.7, chatty: 0.8 };
 
@@ -38,13 +39,16 @@ export function create(options = {}) {
       return {
         sprites,
         sounds: loud ? state.sounds.map(({ name, volume }) => ({ name, volume: volume * loud })) : [],
-        purring: loud > 0 && state.cat.motion.startsWith('purr'),
+        purring: loud > 0 && (state.cat.motion.startsWith('purr') || state.cat.motion === 'bellyRub'),
         card: state.card ? { text: state.card.text, x: head.x, y: head.y - 24 * sprites[0].scale } : null,
-        on: state.cat.on,
+        resting: state.cat.on === FLOOR && state.props.every((prop) => prop.on === null || prop.on === FLOOR), // nothing depends on the windows
+        cursor: state.stolen, // where she holds the cursor, or null
         delay: nextDelay(state),
       };
     },
     pixels: (art) => scene.pixels(art),
+    /** Size of a picture for the panel: {w, h}; its dots come from pixels. */
+    picture: (art) => scene.measure(art),
     /** Id and box of what can be touched at a point, or null. */
     hit(x, y) {
       const found = scene.hit(x, y);
@@ -52,11 +56,14 @@ export function create(options = {}) {
     },
     press(x, y) { events = [...events, { type: 'down', x, y, target: this.hit(x, y)?.id ?? null }]; },
     release() { events = [...events, { type: 'up' }]; },
+    /** Pulls something out of the panel: it hangs on the cursor until release. */
+    take(id, x, y) { events = [...events, { type: 'take', id: String(id), x, y }]; },
     choose(id) { events = [...events, { type: 'choose', id: String(id) }]; },
     menu: () => menuOf(state),
+    panel: () => panelOf(state),
     notes: () => [...notesNow()],
     setNotes(notes) { own = readNotes(notes); },
     save: (now) => writeSaved(state, now),
-    status: () => ({ doing: state.doing, motion: state.cat.motion, x: state.cat.x, y: state.cat.y, on: state.cat.on, needs: { ...state.needs }, props: state.props.map(({ kind }) => kind) }),
+    status: () => ({ doing: state.doing, motion: state.cat.motion, x: state.cat.x, y: state.cat.y, on: state.cat.on, needs: { ...state.needs }, props: state.props.map(({ kind }) => kind), things: state.props.map(({ kind, x, y, on }) => ({ kind, x, y, on })) }),
   };
 }

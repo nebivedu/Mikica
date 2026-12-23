@@ -1,11 +1,11 @@
 import { clamp } from './raster.js';
-import { pushed, WALK_CYCLE } from './motions.js';
-import { faceTo, MARGIN } from './moves.js';
-import { FLOOR } from './world.js';
+import { CYCLES } from './gaits.js';
+import { pushed } from './motions.js';
+import { faceTo, launch, MARGIN } from './moves.js';
 import {
   addBit, addProp, begin, bodyPoint, dropProp, need, play, propOf, setMotion, setProp, sizeOf, VOICES, withCat,
 } from './state.js';
-import { FOOD, mouthAt, stay } from './plans.js';
+import { crazyPlan, FOOD, mouthAt, stay } from './plans.js';
 
 /** Adds steps right after the current one. */
 const then = (state, ...steps) => ({ ...state, plan: [state.plan[0], ...steps, ...state.plan.slice(1)] });
@@ -72,6 +72,7 @@ export const EFFECTS = {
   useUp: (state, { id }) => dropProp(need(state, { fun: 0.4 }), id),
   pickUp: (state, { kind }, { dice }) => ({ ...withCat(state, { carry: kind }), nextGift: state.clock + dice.between(2700, 6000) }),
   putDown,
+  crazy: (state) => need({ ...state, doing: 'crazy', crazyUntil: state.clock + 30 }, { fun: 0.3 }),
   visitor: (state, _, { world, dice }) => addProp(state, 'butterfly', dice.chance(0.5) ? 10 : world.w - 10, world.floor - 150 * sizeOf(state)),
   cup: (state, { x, on }) => addProp(state, 'cup', x, state.cat.y, { on, ledgeLeft: state.cat.left }),
   catch: (state, { id }, tools) => {
@@ -91,16 +92,56 @@ const giveUp = (state) => [{ ...state, plan: state.plan.slice(0, 1) }, true];
 function backOff(state, { world, dt }) {
   const size = sizeOf(state), { cat } = state, move = 30 * size * Math.min(dt, 0.1);
   const x = clamp(cat.x - cat.facing * move, MARGIN * size, world.w - MARGIN * size);
-  return x === cat.x ? null : setMotion(withCat(state, { x, phase: cat.phase - move / size / WALK_CYCLE }), 'walk');
+  return x === cat.x ? null : setMotion(withCat(state, { x, phase: cat.phase - move / size / CYCLES.walk }), 'walk');
+}
+
+/** She may only take the cursor when that is allowed, nobody holds a button down and it is on her screen. */
+const mayGrab = ({ settings, cursor, grip }, { world }) => settings.grab && !grip && !world.pressed
+  && cursor.x > 0 && cursor.y > world.top && cursor.x < world.w && cursor.y < world.h;
+const HARD_TUG = 900; // points of pulling after which she lets go
+
+/** Where the cursor is while she plays with it, in dots from her: hugged, batted from paw to paw, pushed away. */
+function toyPlace(state, t) {
+  if (state.cat.on === null) return ['', 17, 26];
+  if (t < 2.5) return ['kick', 11 + 2 * Math.sin(t * 31), 19 + 2 * Math.cos(t * 23)];
+  if (t < 3.9) return ['bat', 20 + 7 * Math.sin(t * 13), 26 + 5 * Math.abs(Math.cos(t * 13))];
+  return ['swipe', 24 + 26 * (t - 3.9), 5];
 }
 
 export const ACTS = {
+  /** The rest of the plan is made only now, for how things are now. */
+  plan: (state, _, tools) => [{ ...state, plan: [state.plan[0], ...crazyPlan(state, tools)] }, true],
+
+  /** Jumps right at the cursor, however high it is. */
+  pounce(state, _, tools) {
+    const size = sizeOf(state), { cat, cursor } = state;
+    if (!state.memo) {
+      if (!mayGrab(state, tools) || cat.on === null) return [state, true];
+      if (state.stepT < 0.15) return [setMotion(faceTo(state, cursor.x), 'gather'), false];
+      const x = clamp(cursor.x, MARGIN * size, tools.world.w - MARGIN * size), rise = clamp((cat.y - cursor.y) / size - 22, 12, 420);
+      const up = withCat(state, { ...launch(cat, x, cat.y, rise, size), on: null, aim: null, speed: 0, motion: 'leap', motionT: 0 });
+      return [{ ...play(up, 'chirp', 0.6), memo: { leapt: true } }, false];
+    }
+    const near = Math.hypot(cursor.x - cat.x, cursor.y - (cat.y - 24 * size)) < 34 * size;
+    return [state, near || cat.on !== null];
+  },
+
+  steal(state, step, tools) {
+    const size = sizeOf(state), { world, dt } = tools, t = state.stepT;
+    const near = Math.hypot(state.cursor.x - state.cat.x, state.cursor.y - state.cat.y + 20 * size) < 80 * size;
+    if (state.stolen ? world.pressed || state.tugged > HARD_TUG || t > step.secs : !near || !mayGrab(state, tools)) return [{ ...state, stolen: null }, true];
+    const [motion, dx, dy] = toyPlace(state, t), goal = bodyPoint(state, dx, dy), from = state.stolen ?? state.cursor, f = 1 - Math.exp(-dt * 20);
+    const stolen = { x: clamp(from.x + (goal.x - from.x) * f, 2, world.w - 2), y: clamp(from.y + (goal.y - from.y) * f, world.top + 2, world.h - 2) };
+    const held = { ...(motion ? setMotion(state, motion) : state), stolen };
+    return [tools.dice.chance(dt * 1.4) ? play(held, 'chirp', 0.35) : held, false];
+  },
+
   effect: (state, step, tools) => [EFFECTS[step.what](state, step, tools), true],
 
   eat(state, step, tools) {
     const food = propOf(state, step.id);
     if (food?.left <= 0) return [state, true];
-    if (!food || Math.abs(food.x - state.cat.x) > 40 * sizeOf(state) || food.on !== FLOOR) return giveUp(state); // somebody took it
+    if (!food || Math.abs(food.x - state.cat.x) > 40 * sizeOf(state) || food.on !== state.cat.on) return giveUp(state); // somebody took it
     const { gain, bites, sound } = FOOD[food.kind];
     const moving = setMotion(state, food.kind === 'water' ? 'drink' : 'eat');
     if (state.clock < (state.memo?.next ?? 0)) return [moving, false];
@@ -132,8 +173,8 @@ export const ACTS = {
 
   inBox(state, step) {
     const box = propOf(state, step.id);
-    const gone = !box || box.on !== FLOOR || Math.abs(box.x - state.cat.x) > 20 * sizeOf(state);
-    return [setMotion(state, 'box'), gone || state.stepT > step.secs];
+    const gone = !box || box.on !== state.cat.on || Math.abs(box.x - state.cat.x) > 20 * sizeOf(state);
+    return [setMotion(state, state.stepT % 11 > 7.5 ? 'duck' : 'box'), gone || state.stepT > step.secs];
   },
 
   push(state, step) {

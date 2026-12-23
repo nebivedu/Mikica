@@ -1,5 +1,5 @@
 export const FLOOR = 'floor';
-const HEAD_ROOM = 62; // dots she needs above a window to sit there
+export const HEAD_ROOM = 62; // dots she needs above a window to sit there
 const ROOM = 60;      // shortest edge worth jumping on, in dots
 const STEP_UP = 30;   // windows lower than this above the floor are not worth a jump
 
@@ -15,6 +15,8 @@ export function readWorld(raw = {}) {
     top: number(raw.top, 0),
     floor: Math.min(h, Math.max(150, number(raw.floor, h))),
     cursor: { x: number(raw.cursor?.x, -1000), y: number(raw.cursor?.y, -1000) },
+    pressed: raw.pressed === true,
+    tug: Math.max(0, number(raw.tug, 0)), // how far the hand moved the mouse while Mikica had the cursor
     away: Math.max(0, number(raw.away, 0)),
     hour: Math.min(24, Math.max(0, number(raw.hour, 12))),
   };
@@ -43,4 +45,27 @@ export function surfacesOf(world, size) {
   return [floor, ...tops];
 }
 
+/** Whole top edges of windows, also where another window covers them: what stands there goes along with its window. */
+export const ledgesOf = (world, size) => world.windows
+  .filter((box) => box.y >= world.top + 8 * size && box.y <= world.floor - STEP_UP * size)
+  .map((box) => ({ id: box.id, x0: box.x, x1: box.x + box.w, y: box.y, left: box.x }));
+
 export const surfaceUnder = (surfaces, id, x) => surfaces.find((s) => s.id === id && x >= s.x0 - 1 && x <= s.x1 + 1);
+
+const SCREEN = 'screen';
+/** The box whose side she climbs; the sides of the screen count too, a good way up. */
+export function wallBox(world, id, size) {
+  if (id !== SCREEN) return world.windows.find((box) => box.id === id);
+  return { id, x: world.w, y: world.floor - 170 * size, w: 0, h: 170 * size };
+}
+
+/** Sides of windows with room for her beside them and a free corner above: [{id, side}], side -1 is the left one. */
+export function wallsOf(world, surfaces, size) {
+  const room = 34 * size;
+  const sides = world.windows.flatMap((box) => [-1, 1].filter((side) => {
+    const edge = side < 0 ? box.x : box.x + box.w;
+    if (side < 0 ? edge < room : edge > world.w - room) return false;
+    return surfaces.some((s) => s.id === box.id && Math.abs((side < 0 ? s.x0 : s.x1) - edge) < 2);
+  }).map((side) => ({ id: box.id, side })));
+  return sides.length ? sides : [{ id: SCREEN, side: -1 }];
+}

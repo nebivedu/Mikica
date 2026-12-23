@@ -24,7 +24,8 @@ struct Moment {
     let sounds: [(name: String, volume: Float)]
     let purring: Bool
     let card: Card?
-    let onFloor: Bool
+    let resting: Bool // neither she nor her things depend on the windows
+    let cursor: CGPoint? // where she holds the mouse cursor, if she has caught it
     let delay: Double
 }
 
@@ -70,8 +71,12 @@ final class Engine {
         if let item = raw["card"] as? [String: Any], let text = item["text"] as? String {
             card = Card(text: text, x: Engine.number(item["x"]) ?? 0, y: Engine.number(item["y"]) ?? 0)
         }
+        let caught = (raw["cursor"] as? [String: Any]).flatMap { place -> CGPoint? in
+            guard let x = Engine.number(place["x"]), let y = Engine.number(place["y"]) else { return nil }
+            return CGPoint(x: x, y: y)
+        }
         return Moment(sprites: sprites, sounds: sounds, purring: raw["purring"] as? Bool ?? false, card: card,
-                      onFloor: raw["on"] as? String == "floor", delay: Double(Engine.number(raw["delay"]) ?? 0.1))
+                      resting: raw["resting"] as? Bool ?? false, cursor: caught, delay: Double(Engine.number(raw["delay"]) ?? 0.1))
     }
 
     private static func number(_ value: Any?) -> CGFloat? {
@@ -87,18 +92,27 @@ final class Engine {
     }
 
     /// The picture named by a sprite. The bytes are copied at once, because the script reuses its buffer.
-    func image(_ sprite: Sprite) -> CGImage? {
-        guard let value = cat.invokeMethod("pixels", withArguments: [sprite.art]), value.isObject,
+    func image(_ sprite: Sprite) -> CGImage? { image(sprite.art, width: sprite.width, height: sprite.height) }
+
+    /// A picture for the panel, by its name.
+    func picture(_ art: String) -> CGImage? {
+        guard let size = cat.invokeMethod("picture", withArguments: [art]), size.isObject, let raw = size.toDictionary(),
+              let w = Engine.number(raw["w"]), let h = Engine.number(raw["h"]) else { return nil }
+        return image(art, width: Int(w), height: Int(h))
+    }
+
+    private func image(_ art: String, width: Int, height: Int) -> CGImage? {
+        guard let value = cat.invokeMethod("pixels", withArguments: [art]), value.isObject,
               let ref = context.jsGlobalContextRef else { return nil }
         var problem: JSValueRef?
         guard let object = JSValueToObject(ref, value.jsValueRef, &problem),
               JSObjectGetTypedArrayByteOffset(ref, object, &problem) == 0,
-              JSObjectGetTypedArrayByteLength(ref, object, &problem) == sprite.width * sprite.height * 4,
+              JSObjectGetTypedArrayByteLength(ref, object, &problem) == width * height * 4,
               let bytes = JSObjectGetTypedArrayBytesPtr(ref, object, &problem), problem == nil else { return nil }
-        let data = Data(bytes: bytes, count: sprite.width * sprite.height * 4)
+        let data = Data(bytes: bytes, count: width * height * 4)
         guard let provider = CGDataProvider(data: data as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        return CGImage(width: sprite.width, height: sprite.height, bitsPerComponent: 8, bitsPerPixel: 32,
-                       bytesPerRow: sprite.width * 4, space: space,
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                       bytesPerRow: width * 4, space: space,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
@@ -112,6 +126,8 @@ final class Engine {
 
     func press(_ point: CGPoint) { cat.invokeMethod("press", withArguments: [point.x, point.y]) }
     func release() { cat.invokeMethod("release", withArguments: []) }
+    func take(_ id: String, _ point: CGPoint) { cat.invokeMethod("take", withArguments: [id, point.x, point.y]) }
+    func care() -> Care? { (cat.invokeMethod("panel", withArguments: [])?.toDictionary() as? [String: Any]).flatMap(Care.init) }
     func choose(_ id: String) { cat.invokeMethod("choose", withArguments: [id]) }
     func menu() -> [[String: Any]] { cat.invokeMethod("menu", withArguments: [])?.toArray() as? [[String: Any]] ?? [] }
     func notes() -> [String] { cat.invokeMethod("notes", withArguments: [])?.toArray() as? [String] ?? [] }

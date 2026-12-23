@@ -17,7 +17,7 @@ enum SelfTest {
             check("Mikica starts", false)
             return 1
         }
-        let picks = ["feed.fish", "play.yarn", "play.box", "play.feather", "feed.churu", "ask.gift", "play.butterfly", "note"]
+        let picks = ["feed.fish", "place.tree", "play.yarn", "play.box", "decor.fishbowl", "play.feather", "play.catnip", "feed.churu", "ask.gift", "play.butterfly", "note"]
         var arts = Set<String>(), missing = 0, times: [Double] = []
         for n in 0..<6000 {
             if n % 600 == 300 { engine.choose(picks[(n / 600) % picks.count]) }
@@ -35,11 +35,18 @@ enum SelfTest {
         print(String(format: "     one moment takes %.2f ms, 99%% are under %.2f ms", middle, slow))
         check("a moment is short enough", middle < 8)
         check("the menu is there", engine.menu().count > 10)
+        check("the panel has a picture for everything", panel(engine))
         check("she can be saved", engine.save()?.contains("needs") == true)
-        check("the desktop can be read", Desktop().world(onFloor: true, away: nil)["windows"] is [[String: Any]])
+        check("the desktop can be read", Desktop().world(resting: true, away: nil)["windows"] is [[String: Any]])
         check("panel lets clicks through, then takes them", clicks())
         print(failures == 0 ? "All good" : "\(failures) failed")
         return failures == 0 ? 0 : 1
+    }
+
+    private static func panel(_ engine: Engine) -> Bool {
+        guard let care = engine.care(), engine.picture(care.face) != nil, care.needs.count == 4, !care.rows.isEmpty, !care.actions.isEmpty else { return false }
+        let panel = CarePanel(CarePanel.Links(care: { engine.care() }, picture: { engine.picture($0) }, choose: { _ in }, pull: { _ in }, drop: {}, isOn: { $0.checked }, isHidden: { false }))
+        return care.tabs.count == 5 && care.tabs.allSatisfy { panel.test(page: $0.id) }
     }
 
     private static func clicks() -> Bool {

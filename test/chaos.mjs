@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { create } from '../src/index.js';
 import { createDice } from '../src/rng.js';
 
-const PICKS = ['feed.fish', 'feed.chicken', 'feed.shrimp', 'feed.kibble', 'feed.churu', 'feed.water', 'play.yarn', 'play.mouse', 'play.laser', 'play.feather', 'play.butterfly', 'play.box', 'play.towel', 'play.catnip',
+const PICKS = ['feed.fish', 'feed.chicken', 'feed.shrimp', 'feed.kibble', 'feed.churu', 'feed.water', 'play.yarn', 'play.mouse', 'play.laser', 'play.feather', 'play.butterfly', 'play.box', 'place.towel', 'play.catnip', 'place.cushion', 'place.tree', 'decor.plant', 'decor.fishbowl', 'decor.books', 'decor.parcel', 'decor.clear', 'grab',
   'ask.come', 'ask.sit', 'ask.sleep', 'ask.belly', 'ask.zoomies', 'ask.speak', 'ask.gift', 'note', 'tidy', 'size.small', 'size.medium', 'size.large', 'voice.off', 'voice.chatty', 'lang.sl', 'lang.en'];
 
 /** Everything at once and at random: clicks, drags, menus, windows that come and go, screens that change, uneven time. */
@@ -20,6 +20,8 @@ export function chaos(seed, moments) {
     }
     if (dice.chance(0.03)) { if (pressed) cat.release(); else cat.press(world.cursor.x, world.cursor.y); pressed = !pressed; }
     if (dice.chance(0.006)) cat.choose(dice.pick(PICKS));
+    if (!pressed && dice.chance(0.003)) { cat.take(dice.pick(PICKS), world.cursor.x, world.cursor.y); pressed = true; }
+    world = { ...world, pressed, tug: dice.chance(0.1) ? dice.between(0, 300) : 0 };
     if (dice.chance(0.0005)) cat = create({ world, seed: n, saved: cat.save(n), now: n + dice.between(0, 1e6) });
     if (dice.chance(0.002)) world = { ...world, away: dice.between(0, 2000), hour: dice.between(0, 24) };
     const frame = cat.tick(world, dice.chance(0.02) ? 0.5 : dice.between(0.01, 0.25));
@@ -28,7 +30,8 @@ export function chaos(seed, moments) {
     for (const sprite of frame.sprites) {
       if (!Number.isFinite(sprite.x + sprite.y + sprite.opacity) || !cat.pixels(sprite.art)) assert.fail(`${seed}/${n}: ${JSON.stringify(sprite)}`);
     }
-    if (frame.sprites.length >= 60) assert.fail(`${seed}/${n}: ${frame.sprites.length} sprites`);
+    if (frame.cursor && !Number.isFinite(frame.cursor.x + frame.cursor.y)) assert.fail(`${seed}/${n}: the cursor is nowhere`);
+    if (frame.sprites.length >= 70) assert.fail(`${seed}/${n}: ${frame.sprites.length} sprites`);
     lost = x < -20 || x > world.w + 20 || y > world.floor + 5 ? lost + 1 : 0;
     if (lost >= 600) assert.fail(`${seed}/${n}: she is lost at ${Math.round(x)}, ${Math.round(y)} doing ${cat.status().doing}`);
   }

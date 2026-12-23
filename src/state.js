@@ -1,13 +1,19 @@
 import { clamp } from './raster.js';
+import { ALL, lasts } from './catalog.js';
 import { STAND } from './poses.js';
+import { STILL } from './springs.js';
 import { FLOOR } from './world.js';
 
-export const SIZES = Object.freeze({ small: 1.5, medium: 2, large: 3 });
+/** Points per dot. On a Retina screen every half point is one real pixel, so all of these stay sharp. */
+export const SIZES = Object.freeze({ small: 1, medium: 1.5, large: 2 });
 export const VOICES = Object.freeze({ off: null, quiet: [900, 2100], normal: [240, 600], chatty: [50, 150] }); // seconds between meows
 const FRESH = Object.freeze({ food: 0.75, energy: 0.8, fun: 0.6, love: 0.6 });
 export const HOUR = 3600;
 
 const share = (value, fallback) => (Number.isFinite(value) ? clamp(value, 0, 1) : fallback);
+
+const readThings = (things) => (Array.isArray(things) ? things : [])
+  .filter((item) => item && lasts(item.kind) && Number.isFinite(item.x) && Number.isFinite(item.y)).slice(0, ALL).map(({ kind, x, y }) => ({ kind, x, y }));
 
 /** Reads what was saved last time; anything damaged or missing falls back to a fresh start. */
 export function readSaved(saved, now) {
@@ -30,37 +36,47 @@ export function readSaved(saved, now) {
       size: Object.hasOwn(SIZES, data.settings?.size) ? data.settings.size : 'medium',
       voice: Object.hasOwn(VOICES, data.settings?.voice) ? data.settings.voice : 'normal',
       lang: data.settings?.lang === 'sl' ? 'sl' : 'en',
+      grab: data.settings?.grab !== false,
     },
+    things: readThings(data.things),
     notesRead: Number.isInteger(data.notesRead) && data.notesRead >= 0 ? data.notesRead : 0,
     hoursAway: hours,
   };
 }
 
-export const writeSaved = (state, now) => JSON.stringify({ at: now, needs: state.needs, settings: state.settings, notesRead: state.notesRead });
+export const writeSaved = (state, now) => JSON.stringify({
+  at: now, needs: state.needs, settings: state.settings, notesRead: state.notesRead,
+  things: state.props.filter(({ kind }) => lasts(kind)).map(({ kind, x, y }) => ({ kind, x: Math.round(x), y: Math.round(y) })),
+});
 
 export function createState({ seed = 1, saved, now, lang, world, notes = [] }) {
   const known = readSaved(saved, now);
   const settings = lang ? { ...known.settings, lang } : known.settings;
-  return {
+  const born = {
     seed, settings, needs: known.needs, notesRead: known.notesRead, notes,
     clock: 0, count: 0,
     cat: {
-      x: world.w * 0.7, y: world.top - 40, vx: 0, vy: 0, facing: -1, on: null, aim: FLOOR, left: 0,
-      motion: 'drop', motionT: 0, phase: 0, swing: 0, reach: 0, carry: null,
+      x: world.w * 0.7, y: world.top - 40, vx: 0, vy: 0, speed: 0, facing: -1, on: null, aim: FLOOR, grab: null, wall: null, left: 0,
+      motion: 'drop', motionT: 0, phase: 0, swing: 0, swinging: 0, reach: 0, nap: 0, carry: null,
     },
-    pose: STAND, look: { x: 0, y: 0, near: 0 },
+    pose: STAND, flow: STILL, stir: 0, turn: -1, look: { x: 0, y: 0, near: 0 },
     plan: [], stepT: 0, memo: null, doing: 'arrive',
     props: [], bits: [], card: null, grip: null, sounds: [],
-    stroke: 0, petUntil: 0, petted: 0, taps: [],
+    stroke: 0, petUntil: 0, petted: 0, taps: [], stolen: null, tugged: 0, crazyUntil: 0, rode: -9,
     cursor: { x: world.cursor.x, y: world.cursor.y, vx: 0, vy: 0, still: 0 },
     wasAway: 0, nextMeow: 60, nextGift: 1500, recent: [],
   };
+  // Her things come back a hair above where they stood and settle on whatever is there now.
+  return known.things.reduce((next, { kind, x, y }) => addProp(next, kind, clamp(x, 0, world.w), clamp(y, world.top + 20, world.floor) - 2), born);
 }
 
 export const sizeOf = (state) => SIZES[state.settings.size];
 export const withCat = (state, changes) => ({ ...state, cat: { ...state.cat, ...changes } });
 export const setMotion = (state, motion) => (state.cat.motion === motion ? state : withCat(state, { motion, motionT: 0 }));
-export const begin = (state, doing, plan) => ({ ...state, doing, plan, stepT: 0, memo: null });
+/** Starts a new plan. Whoever hangs on the side of a window lets go of it. */
+export const begin = (state, doing, plan) => ({
+  ...state, doing, plan, stepT: 0, memo: null, cat: state.cat.wall || state.cat.grab ? { ...state.cat, wall: null, grab: null, aim: null } : state.cat,
+});
 export const play = (state, name, volume = 1) => ({ ...state, sounds: [...state.sounds, { name, volume }] });
 export const propOf = (state, id) => state.props.find((prop) => prop.id === id);
 export const setProp = (state, id, changes) => ({ ...state, props: state.props.map((prop) => (prop.id === id ? { ...prop, ...changes } : prop)) });
@@ -83,8 +99,8 @@ export function addBit(state, kind, x, y, { vx = 0, vy = -22, pull = 0, life = 1
   return { ...state, count: state.count + 1, bits: [...state.bits, bit].slice(-24) };
 }
 
-/** Point on her body in screen points; dx and dy in dots, dx towards where she faces, dy up. */
+/** Point on her body in screen points; dx and dy in dots, dx towards where she faces, dy up. It turns around with her. */
 export function bodyPoint(state, dx, dy) {
   const size = sizeOf(state);
-  return { x: state.cat.x + state.cat.facing * dx * size, y: state.cat.y - dy * size };
+  return { x: state.cat.x + Math.sin((state.turn * Math.PI) / 2) * dx * size, y: state.cat.y - dy * size };
 }

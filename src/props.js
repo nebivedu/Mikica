@@ -1,35 +1,41 @@
 import { clamp } from './raster.js';
+import { lasts } from './catalog.js';
 import { GRAVITY } from './moves.js';
 import { FLOOR } from './world.js';
 import { addBit, dropProp, play, setProp, sizeOf } from './state.js';
 import { FOOD, HELD } from './plans.js';
+import { byDepth, ownerOf, topsOf } from './things.js';
 
-const LIFE = { laser: 60, feather: 60, churu: 60, butterfly: 80, shards: 6, note: 1800, rose: 1800, leaf: 900, cup: 60, towel: 14400 };
+const LIFE = { laser: 60, feather: 60, churu: 60, butterfly: 80, shards: 6, note: 1800, rose: 1800, leaf: 900, cup: 60 };
 const DEFAULT_LIFE = 1200;
 const RADIUS = { yarn: 8 };
 export const MOUSE_FUEL = 22; // seconds a wound-up toy mouse runs
 export const isEmptyBowl = (prop) => FOOD[prop.kind]?.bowl && prop.left <= 0;
 
-const lifeOf = (prop) => (prop.left <= 0 && FOOD[prop.kind] ? prop.emptied + 5 : LIFE[prop.kind] ?? DEFAULT_LIFE);
+const lifeOf = (prop) => (lasts(prop.kind) ? Infinity : prop.left <= 0 && FOOD[prop.kind] ? prop.emptied + 5 : LIFE[prop.kind] ?? DEFAULT_LIFE);
 
-/** Moves one prop; returns only what changed. */
-function movedProp(state, prop, tools) {
+/** Moves one prop; returns only what changed. others are all the other props, those below it already moved. */
+function movedProp(state, prop, others, tools) {
   if (HELD.includes(prop.kind)) return followCursor(state, prop, tools);
-  if (state.grip?.what === prop.id && state.grip.moved) return { x: state.cursor.x, y: state.cursor.y + 5 * sizeOf(state), on: null, vx: 0, vy: 0 };
+  const { grip } = state;
+  if (grip?.what === prop.id && grip.moved) return { x: state.cursor.x + (grip.dx ?? 0), y: state.cursor.y + (grip.dy ?? 0), on: null, vx: 0, vy: 0, hidden: false };
   if (prop.kind === 'butterfly') return flutter(state, prop, tools);
-  if (prop.on === null) return fall(state, prop, tools);
-  if (prop.on !== FLOOR) return ride(prop, tools);
-  if (prop.kind === 'yarn') return roll(state, prop, tools);
-  if (prop.kind === 'mouse' && prop.fuel > 0) return scurry(state, prop, tools);
-  const edge = 8 * sizeOf(state);
-  return { x: clamp(prop.x, edge, tools.world.w - edge), y: tools.surfaces[0].y };
+  if (prop.on === null) return fall(state, prop, others, tools);
+  const base = supportOf(state, prop, others, tools), x = prop.x + (base ? base.left - (prop.ledgeLeft ?? base.left) : 0);
+  if (!base || (prop.on !== FLOOR && (x < base.x0 || x > base.x1))) return { on: null, vx: 0, vy: 0, hidden: false }; // nothing is under it any more
+  const rides = { x, y: base.y, ledgeLeft: base.left, hidden: base.hidden === true };
+  if (prop.kind === 'yarn' && prop.vx) return { ...rides, ...rollOn(state, { ...prop, x }, base, tools) };
+  if (prop.kind === 'mouse' && prop.fuel > 0) return { ...rides, ...scurry(state, { ...prop, x }, base, tools) };
+  return prop.on === FLOOR ? { ...rides, x: clamp(x, 8 * sizeOf(state), tools.world.w - 8 * sizeOf(state)) } : rides;
 }
 
-/** A cup goes along with its window and falls when the window is gone. */
-function ride(prop, { surfaces }) {
-  const ledge = surfaces.find((s) => s.id === prop.on);
-  if (!ledge) return { on: null, vx: 0, vy: 0 };
-  return { x: prop.x + ledge.left - prop.ledgeLeft, y: ledge.y, ledgeLeft: ledge.left };
+/** What it stands on: the floor, a window (hidden where another window covers it) or a thing. */
+function supportOf(state, prop, others, { base, ledges }) {
+  if (prop.on === FLOOR) return base[0];
+  const window = ledges.find((s) => s.id === prop.on);
+  if (window) return { ...window, hidden: !base.some((s) => s.id === prop.on && prop.x >= s.x0 - 1 && prop.x <= s.x1 + 1) };
+  const owner = others.find(({ id }) => id === ownerOf(prop.on)), top = owner && topsOf(owner, sizeOf(state)).find((s) => s.id === prop.on);
+  return top && { ...top, hidden: owner.hidden };
 }
 
 function followCursor(state, prop, { dt }) {
@@ -40,44 +46,49 @@ function followCursor(state, prop, { dt }) {
   return { vx, vy, x: prop.x + vx * step, y: prop.y + vy * step };
 }
 
-function fall(state, prop, { dt, surfaces, world }) {
+/** Falls until something is under it: a window, another thing, or the floor. */
+function fall(state, prop, others, { dt, base, world }) {
   const size = sizeOf(state), step = Math.min(dt, 0.05);
-  const vy = prop.vy + GRAVITY * size * step;
-  const x = clamp(prop.x + prop.vx * step, 8 * size, world.w - 8 * size);
-  const y = prop.y + vy * step, floor = surfaces[0].y;
-  const vx = x === prop.x + prop.vx * step ? prop.vx : -prop.vx * 0.6;
-  if (y < floor) return { x, y, vy, vx, angle: prop.angle + (vx * step) / (8 * size) };
+  const vy = prop.vy + GRAVITY * size * step, wanted = prop.x + prop.vx * step;
+  const x = clamp(wanted, 8 * size, world.w - 8 * size), y = prop.y + vy * step;
+  const vx = x === wanted ? prop.vx : -prop.vx * 0.6;
+  const surfaces = [...base, ...others.filter((other) => !other.hidden).flatMap((other) => topsOf(other, size))];
+  const under = vy > 0 ? surfaces.filter((s) => (prop.y <= s.y + 1 || s.id === FLOOR) && y >= s.y && (s.id === FLOOR || (x >= s.x0 && x <= s.x1)))
+    .reduce((best, s) => (!best || s.y < best.y ? s : best), undefined) : undefined;
+  if (!under) return { x, y, vy, vx, angle: prop.angle + (vx * step) / (8 * size) };
   const bounce = prop.kind === 'yarn' ? 0.55 : prop.kind === 'mouse' || prop.kind === 'shrimp' ? 0.3 : 0.12;
-  if (vy * bounce > 60 * size && prop.kind !== 'cup') return { x, y: floor, vy: -vy * bounce, vx: vx * 0.8 };
-  return { x, y: floor, vy: 0, vx: prop.kind === 'yarn' ? vx : 0, on: FLOOR, landed: true };
+  if (vy * bounce > 60 * size && prop.kind !== 'cup') return { x, y: under.y, vy: -vy * bounce, vx: vx * 0.8 };
+  return { x, y: under.y, vy: 0, vx: prop.kind === 'yarn' ? vx : 0, on: under.id, ledgeLeft: under.left, landed: true };
 }
 
-function roll(state, prop, { dt, surfaces, world }) {
+/** A ball rolls until it stops, bounces off the sides of the screen and drops off the end of a window. */
+function rollOn(state, prop, base, { dt, world }) {
   const radius = RADIUS.yarn * sizeOf(state);
-  const vx = Math.abs(prop.vx) < 6 ? 0 : prop.vx * Math.exp(-0.9 * dt);
-  const next = prop.x + vx * dt, x = clamp(next, radius, world.w - radius);
-  return { x, y: surfaces[0].y, vx: x === next ? vx : -vx * 0.7, angle: prop.angle + (x - prop.x) / radius };
+  const vx = Math.abs(prop.vx) < 6 ? 0 : prop.vx * Math.exp(-0.9 * dt), next = prop.x + vx * dt;
+  if (prop.on !== FLOOR && (next < base.x0 || next > base.x1)) return { x: next, vx, vy: 0, on: null };
+  const x = clamp(next, radius, world.w - radius);
+  return { x, vx: x === next ? vx : -vx * 0.7, angle: prop.angle + (x - prop.x) / radius };
 }
 
-/** The toy mouse runs in short dashes and turns at the walls. */
-function scurry(state, prop, { dt, surfaces, world, dice }) {
-  const size = sizeOf(state), edge = 14 * size;
-  const heading = prop.heading ?? 1;
-  const speed = prop.t % 1.7 < 1.1 ? 74 * size : 0;
-  const x = clamp(prop.x + heading * speed * Math.min(dt, 0.1), edge, world.w - edge);
-  const turn = x <= edge ? 1 : x >= world.w - edge ? -1 : dice.chance(dt * 0.25) ? -heading : heading;
-  return { x, y: surfaces[0].y, heading: turn, fuel: prop.fuel - dt };
+/** The toy mouse runs in short dashes and turns at the walls and edges. */
+function scurry(state, prop, base, { dt, world, dice }) {
+  const size = sizeOf(state), edge = 14 * size, [low, high] = [Math.max(0, base.x0) + edge, Math.min(world.w, base.x1) - edge];
+  const heading = prop.heading ?? 1, speed = prop.t % 1.7 < 1.1 ? 74 * size : 0;
+  const x = low < high ? clamp(prop.x + heading * speed * Math.min(dt, 0.1), low, high) : prop.x;
+  const turn = x <= low ? 1 : x >= high ? -1 : dice.chance(dt * 0.25) ? -heading : heading;
+  return { x, heading: turn, fuel: prop.fuel - dt };
 }
 
-function flutter(state, prop, { dt, surfaces, world, dice }) {
+function flutter(state, prop, { dt, base, world, dice }) {
   const size = sizeOf(state);
   if (state.clock < (prop.nose ?? 0)) {
     return { x: state.cat.x + state.cat.facing * 9 * size, y: state.cat.y - 29 * size, vx: 0, vy: 0 };
   }
   const leaving = prop.t > LIFE.butterfly - 8;
   const arrived = Math.hypot(prop.x - (prop.wx ?? prop.x), prop.y - (prop.wy ?? prop.y)) < 12 * size;
-  const next = leaving ? { wx: prop.x + 40 * size, wy: -100 } : arrived ? {
-    wx: clamp(state.cat.x + dice.between(-150, 150) * size, 30 * size, world.w - 30 * size), wy: surfaces[0].y - dice.between(22, 95) * size,
+  const flower = state.props.find((other) => other.kind === 'plant' && !other.hidden);
+  const next = leaving ? { wx: prop.x + 40 * size, wy: -100 } : arrived && flower && dice.chance(0.5) ? { wx: flower.x, wy: flower.y - 30 * size } : arrived ? {
+    wx: clamp(state.cat.x + dice.between(-150, 150) * size, 30 * size, world.w - 30 * size), wy: base[0].y - dice.between(22, 95) * size,
   } : { wx: prop.wx, wy: prop.wy };
   const [dx, dy] = [next.wx - prop.x, next.wy - prop.y], far = Math.hypot(dx, dy) || 1;
   const step = Math.min(dt, 0.1), pull = 90 * size;
@@ -88,18 +99,22 @@ function flutter(state, prop, { dt, surfaces, world, dice }) {
 
 function afterLanding(state, prop) {
   if (prop.kind === 'cup') return play(setProp(state, prop.id, { kind: 'shards', t: 0, landed: false }), 'crash', 0.6);
-  const loud = { box: 0.5, yarn: 0.15, towel: 0.1 }[prop.kind] ?? 0.25;
+  const loud = { box: 0.5, parcel: 0.5, books: 0.45, tree: 0.5, yarn: 0.15, towel: 0.1, cushion: 0.12 }[prop.kind] ?? 0.25;
   return play(setProp(state, prop.id, { landed: false }), 'plop', loud);
 }
 
+/** Moves everything, from the bottom up, so that a stack stays a stack. */
 export function moveProps(state, tools) {
-  const props = state.props.map((prop) => ({
-    ...prop, ...movedProp(state, prop, tools), t: prop.t + tools.dt, interest: Math.min(1, prop.interest + tools.dt / 400),
-  }));
-  return props.reduce((next, prop) => {
+  const moved = byDepth(state.props).reduce((all, prop) => {
+    const others = all.filter(({ id }) => id !== prop.id);
+    const next = { ...prop, ...movedProp(state, prop, others, tools), t: prop.t + tools.dt, interest: Math.min(1, prop.interest + tools.dt / 400) };
+    return all.map((item) => (item.id === prop.id ? next : item));
+  }, state.props);
+  const rode = moved.some((prop, n) => prop.on && state.props[n].on === prop.on && Math.abs(prop.y - state.props[n].y) + Math.abs(prop.x - state.props[n].x) > 0.1);
+  return moved.reduce((next, prop) => {
     if (prop.t > lifeOf(prop)) return dropProp(next, prop.id);
     return prop.landed ? afterLanding(next, prop) : next;
-  }, { ...state, props });
+  }, { ...state, props: moved, rode: rode ? state.clock : state.rode });
 }
 
 export function moveBits(state, { dt }) {

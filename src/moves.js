@@ -1,62 +1,107 @@
 import { clamp } from './raster.js';
-import { RUN_CYCLE, WALK_CYCLE } from './motions.js';
-import { FLOOR, surfaceUnder } from './world.js';
+import { CYCLES } from './gaits.js';
+import { HANG_DROP } from './poses.js';
+import { spring } from './springs.js';
+import { FLOOR, surfaceUnder, wallBox } from './world.js';
 import { addBit, begin, play, propOf, setMotion, sizeOf, withCat } from './state.js';
 
 /** All lengths and speeds here are in dots, so she moves the same at every size. */
 export const GRAVITY = 950;
-const PACE = { sneak: 13, walk: 30, trot: 58, run: 120 };
+const PACE = { sneak: 15, walk: 32, trot: 72, run: 150, crazy: 230 };
+const PUSH = { sneak: 60, walk: 90, trot: 220, run: 460, crazy: 950 }; // how quickly she gets faster and slower
 export const MARGIN = 16; // dots she keeps from the sides of the screen
+const GATHER_TIME = 0.15; // bends her knees before every jump
+const PULL_TIME = 0.8;
+const BESIDE = 7;        // dots from the side of a window to the middle of a climbing cat
 
-const FALLING = [{ do: 'air' }, { do: 'stay', motion: 'land', secs: 0.32 }];
+const FALLING = [{ do: 'air' }, { do: 'stay', motion: 'land', secs: 0.36 }];
 
 /** The surface under her; the floor goes on past the sides of the screen, where she fetches her gifts. */
 export const standingOn = ({ cat }, { surfaces }) => surfaceUnder(surfaces, cat.on, cat.x) ?? (cat.on === FLOOR ? surfaces[0] : undefined);
 const isHeld = (state) => state.grip?.what === 'cat' && state.grip.moved;
+const loseHold = (state) => begin(setMotion(withCat(state, { on: null, aim: null, wall: null, grab: null, vx: 0, vy: 0, speed: 0 }), 'drop'), 'fall', FALLING);
 
 /** Gravity, landing, and riding on windows that move. */
 export function moveCat(state, tools) {
   if (isHeld(state)) return holdCat(state, tools);
   const { cat } = state;
+  if (cat.wall) return cling(state, tools);
   if (cat.on === null) return fly(state, tools);
-  const sameWindow = tools.surfaces.find((s) => s.id === cat.on);
-  const x = cat.x + (sameWindow ? sameWindow.left - cat.left : 0);
+  const same = tools.surfaces.find((s) => s.id === cat.on);
+  const x = cat.x + (same ? same.left - cat.left : 0);
   const surface = surfaceUnder(tools.surfaces, cat.on, x) ?? (cat.on === FLOOR ? tools.surfaces[0] : undefined);
-  if (surface) return withCat(state, { x, y: surface.y, left: surface.left });
-  return begin(setMotion(withCat(state, { on: null, aim: null, vx: 0, vy: 0 }), 'drop'), 'fall', FALLING); // the window is gone
+  if (!surface) return loseHold(state); // the window is gone
+  const rode = Math.abs(surface.y - cat.y) + Math.abs(x - cat.x) > 0.1;
+  return withCat(rode ? { ...state, rode: state.clock } : state, { x, y: surface.y, left: surface.left });
 }
 
-/** She hangs from the cursor by the scruff and swings a little. */
+/** She hangs from the cursor by the scruff and swings like a pendulum. */
 function holdCat(state, { dt }) {
-  const { cursor, cat } = state;
-  const size = sizeOf(state);
-  const swing = cat.swing + (clamp(-cursor.vx * 0.0009 * cat.facing, -0.6, 0.6) - cat.swing) * Math.min(1, dt * 7);
-  return setMotion(withCat(state, { x: cursor.x - cat.facing * 3 * size, y: cursor.y + 34 * size, on: null, aim: null, vx: 0, vy: 0, swing }), 'dangle');
+  const { cursor, cat } = state, size = sizeOf(state);
+  const goal = clamp(-cursor.vx * 0.0009 * cat.facing, -0.6, 0.6), [a, b, c, d] = spring(8, 0.25, dt);
+  const [off, speed] = [cat.swing - goal, cat.swinging ?? 0];
+  const f = 1 - Math.exp(-dt * 28); // her body follows the hand with a little delay
+  const [x, y] = [cursor.x - cat.facing * 3 * size, cursor.y + 34 * size];
+  return setMotion(withCat(state, {
+    x: cat.x + (x - cat.x) * f, y: cat.y + (y - cat.y) * f, on: null, aim: null, vx: 0, vy: 0, speed: 0,
+    swing: goal + a * off + b * speed, swinging: c * off + d * speed,
+  }), 'dangle');
+}
+
+/** Holds on to the side of a window, also when it moves. */
+function cling(state, { world }) {
+  const { cat } = state, size = sizeOf(state), box = wallBox(world, cat.wall.id, size);
+  if (!box) return loseHold(state);
+  const edge = cat.wall.side < 0 ? box.x : box.x + box.w;
+  const [x, y] = [edge + cat.wall.side * BESIDE * size, box.y + cat.wall.down];
+  if (x < 0 || x > world.w || y > world.floor) return loseHold(state);
+  return withCat(state, { x, y });
 }
 
 function fly(state, tools) {
-  const { cat } = state;
-  const size = sizeOf(state), dt = Math.min(tools.dt, 0.05);
+  const { cat } = state, size = sizeOf(state), dt = Math.min(tools.dt, 0.05);
   const vy = Math.min(cat.vy + GRAVITY * size * dt, 1400 * size);
   const y = cat.y + ((cat.vy + vy) / 2) * dt;
-  const edge = MARGIN * size;
-  const raw = cat.x + cat.vx * dt;
-  const x = clamp(raw, edge, tools.world.w - edge);
+  const edge = MARGIN * size, raw = cat.x + cat.vx * dt;
+  const x = clamp(raw, cat.grab?.wall ? 0 : edge, tools.world.w - (cat.grab?.wall ? 0 : edge));
+  if (cat.grab && vy >= 0) return catchIt(withCat(state, { x, y, vy, grab: null }), cat.grab, tools);
   const reachable = tools.surfaces.filter((s) => vy > 0 && (cat.y <= s.y + 1 || s.id === FLOOR) && y >= s.y && x >= s.x0 && x <= s.x1
     && (cat.aim === null || cat.aim === s.id || s.id === FLOOR));
   const under = reachable.reduce((best, s) => (!best || s.y < best.y ? s : best), undefined);
-  if (!under) {
-    if (y > tools.world.h + 200 * size) return touchDown(state, tools.surfaces[0], x, vy, tools);
-    const motion = vy < 60 * size && cat.motion !== 'drop' ? 'leap' : 'drop';
-    return setMotion(withCat(state, { x, y, vy, vx: raw === x ? cat.vx : -cat.vx * 0.3, swing: 0 }), motion);
+  if (under) return touchDown(state, under, x, vy, tools);
+  if (y > tools.world.h + 200 * size) return touchDown(state, tools.surfaces[0], x, vy, tools);
+  const motion = cat.motion === 'drop' ? 'drop' : 'leap';
+  return setMotion(withCat(state, { x, y, vy, vx: raw === x ? cat.vx : -cat.vx * 0.3, swing: 0 }), motion);
+}
+
+/** At the top of a jump: is the edge or the side of the window she wanted still there? */
+function catchIt(state, grab, { surfaces, world }) {
+  const { cat } = state, size = sizeOf(state);
+  if (grab.wall) {
+    const box = wallBox(world, grab.wall, size);
+    const edge = box && (grab.side < 0 ? box.x : box.x + box.w) + grab.side * BESIDE * size;
+    if (!box || Math.abs(edge - cat.x) > 26 * size || cat.y < box.y) return withCat(state, { aim: null });
+    return setMotion(withCat(state, { wall: { id: grab.wall, side: grab.side, down: cat.y - box.y }, vx: 0, vy: 0, facing: -grab.side }), 'climb');
   }
-  return touchDown(state, under, x, vy, tools);
+  const ledge = surfaceUnder(surfaces, cat.aim, cat.x);
+  if (!ledge || Math.abs(cat.y - ledge.y - HANG_DROP * size) > 14 * size) return withCat(state, { aim: null });
+  return holdEdge(state, ledge, cat.x);
+}
+
+const LEVELS = ['hipY', 'chestY', 'nfY', 'ffY', 'nhY', 'fhY', 'tailFloor'], WIDTHS = ['hipX', 'chestX', 'nfX', 'ffX', 'nhX', 'fhX'];
+/** From now on she belongs to the edge, but her body stays where it was and is pulled up by the springs. */
+function holdEdge(state, ledge, x) {
+  const { cat, pose } = state, size = sizeOf(state);
+  const [dx, dy] = [((cat.x - x) / size) * cat.facing, (cat.y - ledge.y) / size];
+  const moved = { ...pose };
+  for (const key of LEVELS) moved[key] = pose[key] - dy;
+  for (const key of WIDTHS) moved[key] = pose[key] + dx;
+  return play(setMotion({ ...withCat(state, { x, y: ledge.y, on: ledge.id, left: ledge.left, vx: 0, vy: 0, aim: null, wall: null, grab: null }), pose: moved }, 'hang'), 'claw', 0.3);
 }
 
 function touchDown(state, surface, x, speed, { dice }) {
-  const size = sizeOf(state);
-  const hard = clamp(speed / size / 700, 0, 1);
-  const landed = withCat(state, { x, y: surface.y, vx: 0, vy: 0, on: surface.id, left: surface.left, swing: 0, aim: null });
+  const size = sizeOf(state), hard = clamp(speed / size / 700, 0, 1);
+  const landed = withCat(state, { x, y: surface.y, vx: 0, vy: 0, on: surface.id, left: surface.left, swing: 0, swinging: 0, aim: null, grab: null, speed: 0 });
   const heard = hard > 0.25 ? play(landed, 'thud', 0.25 + 0.5 * hard) : landed;
   if (hard < 0.35) return heard;
   return [-1, 1].reduce((next, side) => addBit(next, 'dust', x + side * 10 * size, surface.y - 2 * size,
@@ -70,6 +115,7 @@ function goalOf(state, step) {
 }
 
 export const faceTo = (state, x) => (Math.abs(x - state.cat.x) < 2 ? state : withCat(state, { facing: x > state.cat.x ? 1 : -1 }));
+const halt = (state) => withCat(state, { speed: 0 });
 
 /** Speed that carries her from where she is to (x, y), rising the given number of dots above the higher end. */
 export function launch(cat, x, y, rise, size) {
@@ -79,11 +125,29 @@ export function launch(cat, x, y, rise, size) {
   return { vx: (x - cat.x) / (-vy / g + Math.sqrt((2 * (y - apex)) / g)), vy };
 }
 
+/** Where to stop: at the goal, or a gap away from it on the nearer side that has room. */
+function stopAt(step, goal, cat, low, high, size) {
+  if (!step.gap) return clamp(goal, low, high);
+  const gap = step.gap * size, off = Math.abs(goal - cat.x);
+  if (off <= gap + 1 && off >= gap * 0.7) return cat.x;
+  const nearer = (a, b) => Math.abs(a - cat.x) - Math.abs(b - cat.x);
+  const [best] = [goal - gap, goal + gap].filter((x) => x >= low && x <= high).sort(nearer);
+  return best ?? clamp(goal + (cat.x < goal ? -gap : gap), low, high);
+}
+
+function gaitOf(speed, pace, left) {
+  if (pace === 'sneak') return 'sneak';
+  const fast = pace === 'run' || pace === 'crazy';
+  if (fast && left < 13 && speed > 40) return 'skid';
+  return fast && speed > 88 ? 'run' : speed > 44 ? 'trot' : 'walk';
+}
+
 /** Kinds of steps a plan is made of. Each returns [state, done]. */
 export const MOVES = {
   stay(state, step) {
     const aimed = step.face ? faceTo(state, goalOf(state, { follow: step.face }) ?? state.cat.x) : state;
-    return [setMotion(aimed, step.motion), state.stepT >= step.secs];
+    const how = step.nap === undefined || state.cat.nap === step.nap ? aimed : withCat(aimed, { nap: step.nap });
+    return [setMotion(how, step.motion), state.stepT >= step.secs];
   },
 
   air: (state) => [state, state.cat.on !== null],
@@ -92,18 +156,17 @@ export const MOVES = {
 
   go(state, step, tools) {
     const goal = goalOf(state, step), surface = standingOn(state, tools);
-    if (goal === undefined || !surface || state.stepT > (step.secs ?? 30)) return [state, true];
-    const size = sizeOf(state), { cat } = state;
+    if (goal === undefined || !surface || state.stepT > (step.secs ?? 30)) return [halt(state), true];
+    const size = sizeOf(state), { cat } = state, pace = step.pace ?? 'walk', dt = Math.min(tools.dt, 0.1);
     const edge = step.off ? -70 * size : Math.min(MARGIN * size, (surface.x1 - surface.x0) / 2);
-    const x = clamp(goal, surface.x0 + edge, surface.x1 - edge);
-    const left = Math.abs(x - cat.x) - (step.gap ?? 0) * size;
-    if (left <= 1) return [step.gap ? faceTo(state, goal) : state, true];
-    const pace = step.pace ?? 'walk';
-    const move = Math.min(PACE[pace] * size * Math.min(tools.dt, 0.1), left);
-    const running = pace === 'run' || pace === 'trot';
+    const x = stopAt(step, goal, cat, surface.x0 + edge, surface.x1 - edge, size), left = Math.abs(x - cat.x);
+    if (left <= 1) return [step.gap ? faceTo(halt(state), goal) : halt(state), true];
     const facing = x > cat.x ? 1 : -1;
-    const moved = withCat(state, { x: cat.x + facing * move, facing, phase: cat.phase + move / size / (running ? RUN_CYCLE : WALK_CYCLE) });
-    return [setMotion(moved, running ? 'run' : 'walk'), false];
+    const ahead = 0.15 + 0.85 * clamp(state.turn * facing, 0, 1); // first she turns around, then she goes
+    const speed = Math.min((cat.facing === facing ? cat.speed : 0) + PUSH[pace] * dt, PACE[pace] * ahead, Math.sqrt(2.6 * PUSH[pace] * (left / size)) + 4);
+    const move = Math.min(speed * size * dt, left), gait = gaitOf(speed, pace, left / size);
+    const moved = withCat(state, { x: cat.x + facing * move, facing, speed, phase: cat.phase + move / size / (CYCLES[gait] ?? CYCLES.run) });
+    return [setMotion(moved, gait), false];
   },
 
   leap(state, step, tools) {
@@ -113,17 +176,45 @@ export const MOVES = {
     if (!target || goal === undefined) return [state, true];
     const size = sizeOf(state), edge = Math.min(MARGIN * size, (target.x1 - target.x0) / 2);
     const x = clamp(goal, target.x0 + edge, target.x1 - edge);
-    const speed = launch(state.cat, x, target.y, step.rise ?? 16, size);
-    const facing = Math.abs(speed.vx) < 5 ? state.cat.facing : Math.sign(speed.vx);
-    const up = withCat(state, { ...speed, facing, on: null, aim: target.id, motion: 'leap', motionT: 0 });
+    if (state.cat.on !== null && state.stepT < GATHER_TIME) return [setMotion(Math.abs(x - state.cat.x) > 6 * size ? faceTo(state, x) : state, 'gather'), false];
+    const grab = step.grab && state.cat.y - target.y > (HANG_DROP + 6) * size;
+    const speed = grab ? launch(state.cat, x, target.y + HANG_DROP * size, 1, size) : launch(state.cat, x, target.y, step.rise ?? 16, size);
+    const facing = Math.abs(speed.vx) < 20 * size ? state.cat.facing : Math.sign(speed.vx);
+    const up = withCat(state, { ...speed, facing, on: null, speed: 0, aim: target.id, grab: grab ? { edge: true } : null, motion: 'leap', motionT: 0 });
     return [{ ...play(up, 'hop', 0.3), memo: { leapt: true } }, false];
+  },
+
+  /** Hangs from the edge she has caught, then pulls herself over it. */
+  pullUp(state, step) {
+    if (!['hang', 'pullUp'].includes(state.cat.motion)) return [state, true]; // she missed it
+    return [setMotion(state, state.stepT < step.hang ? 'hang' : 'pullUp'), state.stepT >= step.hang + PULL_TIME];
+  },
+
+  /** Jumps onto the side of a window and climbs it to the top. */
+  scale(state, step, tools) {
+    const { cat } = state, size = sizeOf(state), box = wallBox(tools.world, step.id, size);
+    if (!box) return [state, true];
+    const edge = step.side < 0 ? box.x : box.x + box.w;
+    if (!state.memo) {
+      if (cat.on !== null && state.stepT < GATHER_TIME) return [setMotion(faceTo(state, edge), 'gather'), false];
+      const y = Math.max(box.y + 30 * size, Math.min(box.y + box.h - 6 * size, cat.y - 34 * size));
+      const up = withCat(state, { ...launch(cat, edge + step.side * BESIDE * size, y, 1, size), on: null, speed: 0, aim: null, grab: { wall: step.id, side: step.side }, facing: -step.side, motion: 'leap', motionT: 0 });
+      return [{ ...play(up, 'hop', 0.3), memo: { leapt: true } }, false];
+    }
+    if (!cat.wall) return [state, cat.on !== null || state.stepT > 4];
+    const speed = (step.fast ? 120 : 60) * (0.6 + 0.4 * Math.sin(state.stepT * 11)), move = speed * size * Math.min(tools.dt, 0.1);
+    const down = cat.wall.down - move;
+    if (down > 22 * size) return [setMotion(withCat(state, { wall: { ...cat.wall, down }, phase: cat.phase + move / size / CYCLES.walk }), 'climb'), false];
+    const over = edge - step.side * MARGIN * size, ledge = surfaceUnder(tools.surfaces, step.id, over);
+    if (ledge) return [holdEdge(state, ledge, over), true];
+    return [setMotion(withCat(state, { wall: null, aim: null, facing: step.side, vx: step.side * 110 * size, vy: -190 * size }), 'leap'), true]; // nothing to stand on up there, so she pushes herself off
   },
 
   purr: (state, step) => [setMotion(state, step.motion), state.clock > state.petUntil],
 
-  /** Chasing her own tail. */
+  /** Chasing her own tail; slowly it is how she picks the best spot to lie down. */
   spin(state, step, tools) {
-    const facing = Math.floor(state.stepT / 0.24) % 2 ? 1 : -1;
-    return [setMotion(withCat(state, { facing, phase: state.cat.phase + tools.dt * 1.7 }), 'run'), state.stepT >= step.secs];
+    const facing = Math.floor(state.stepT / (step.slow ? 0.62 : 0.26)) % 2 ? step.from ?? 1 : -(step.from ?? 1);
+    return [setMotion(withCat(state, { facing, phase: state.cat.phase + tools.dt * (step.slow ? 1 : 1.7) }), step.slow ? 'walk' : 'trot'), state.stepT >= step.secs];
   },
 };

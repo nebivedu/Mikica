@@ -3,7 +3,8 @@ import { ALL, IN_AIR, isFixed, lasts } from './catalog.js';
 import { STAND } from './poses.js';
 import { STILL } from './springs.js';
 import { FLOOR } from './world.js';
-import { jointFor } from './joints.js';
+import { jointFor, leadsTo, onWindow } from './joints.js';
+import { canHang, packTie, readTie } from './ties.js';
 
 /** Points per dot. On a Retina screen every half point is one real pixel, so all of these stay sharp. */
 export const SIZES = Object.freeze({ small: 1, medium: 1.5, large: 2 });
@@ -15,7 +16,8 @@ export const HOUR = 3600;
 const share = (value, fallback) => (Number.isFinite(value) ? clamp(value, 0, 1) : fallback);
 
 const readThings = (things) => (Array.isArray(things) ? things : [])
-  .filter((item) => item && lasts(item.kind) && Number.isFinite(item.x) && Number.isFinite(item.y)).slice(0, ALL).map(({ kind, x, y, tied }) => ({ kind, x, y, tied: tied === true }));
+  .map((item, n) => ({ ...item, n })).filter((item) => lasts(item.kind) && Number.isFinite(item.x) && Number.isFinite(item.y)).slice(0, ALL)
+  .map(({ kind, x, y, n, tie, tied }) => ({ kind, x, y, n, tie: readTie(tie, kind), tied: tied === true })); // n is its place in the save, by which others name it
 
 /** Reads what was saved last time; anything damaged or missing falls back to a fresh start. */
 export function readSaved(saved, now) {
@@ -48,10 +50,11 @@ export function readSaved(saved, now) {
   };
 }
 
-export const writeSaved = (state, now) => JSON.stringify({
-  at: now, needs: state.needs, settings: state.settings, notesRead: state.notesRead,
-  things: state.props.filter(({ kind }) => lasts(kind)).map(({ kind, x, y, tie }) => ({ kind, x: Math.round(x), y: Math.round(y), ...(tie ? { tied: true } : {}) })),
-});
+export function writeSaved(state, now) {
+  const kept = state.props.filter(({ kind }) => lasts(kind)), ids = kept.map(({ id }) => id);
+  const things = kept.map(({ kind, x, y, tie }) => ({ kind, x: Math.round(x), y: Math.round(y), ...(tie ? { tie: packTie(tie, ids) } : {}) }));
+  return JSON.stringify({ at: now, needs: state.needs, settings: state.settings, notesRead: state.notesRead, things });
+}
 
 export function createState({ seed = 1, saved, now, lang, world, notes = [] }) {
   const known = readSaved(saved, now);
@@ -71,15 +74,22 @@ export function createState({ seed = 1, saved, now, lang, world, notes = [] }) {
     cursor: { x: world.cursor.x, y: world.cursor.y, vx: 0, vy: 0, still: 0 },
     wasAway: 0, nextMeow: 60, nextGift: 1500, recent: [],
   };
-  // Her things come back a hair above where they stood and settle on whatever is there now.
-  const back = known.things.reduce((next, { kind, x, y, tied }) => addProp(next, kind, clamp(x, 0, world.w), isFixed(kind) ? y : clamp(y, world.top + 20, world.floor) - 2, isFixed(kind) ? { on: IN_AIR, tied } : {}), born);
-  return back.props.filter(({ tied }) => tied).reduce((next, { id }) => tieAgain(next, id, world), back);
+  return bringBack(born, known.things, world);
 }
 
-/** What hung together before the restart does so again, as long as the window is still in its place. */
-function tieAgain(state, id, world) {
-  const prop = propOf(state, id), others = state.props.filter((other) => other !== prop), joint = jointFor(prop, prop, others, world, sizeOf(state), 3);
-  return setProp(state, id, { ...(joint ?? {}), tied: undefined });
+/** Her things come back a hair above where they stood and settle on whatever is there now; pieces hang on what they hung on. */
+function bringBack(state, things, world) {
+  const back = things.reduce((next, { kind, x, y }) => addProp(next, kind, clamp(x, 0, world.w), isFixed(kind) ? y : clamp(y, world.top + 20, world.floor) - 2, isFixed(kind) ? { on: IN_AIR } : {}), state);
+  const ids = new Map(things.map(({ n }, at) => [n, back.props[at].id]));
+  return things.reduce((next, { tie, tied }, at) => tieAgain(next, back.props[at].id, tie && !onWindow(tie) ? { ...tie, to: ids.get(tie.to) } : tie, tied, world), back);
+}
+
+/** A window is looked for from now on, see hangOn. Older saves only say that a piece hung on something. */
+function tieAgain(state, id, tie, tied, world) {
+  const prop = propOf(state, id), others = state.props.filter((other) => other !== prop);
+  if (!tie) return tied && isFixed(prop.kind) ? setProp(state, id, jointFor(prop, prop, others, world, sizeOf(state), 3) ?? {}) : state;
+  const other = propOf(state, tie.to);
+  return onWindow(tie) || (other && other !== prop && canHang(prop.kind, tie.how, other.kind) && !leadsTo(other.tie, id, state.props)) ? setProp(state, id, { tie }) : state;
 }
 
 export const sizeOf = (state) => SIZES[state.settings.size];

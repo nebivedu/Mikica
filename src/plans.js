@@ -129,7 +129,7 @@ function scratcherPlan(state, mat, tools, pace, secs) {
   if (!foot) return [stay('sit', 1)];
   const stands = foot.y - mat.y < 34 * size, up = climb.to !== null;
   return [...routeTo(state, tools, foot.id, climb.at, pace), ...(stands ? [go(climb.edge + climb.side * 14 * size, pace), { do: 'face', x: climb.edge }, stay('claw', secs, { sound: 'claw' })] : []),
-    ...(up || !stands ? climbUpon(climb, pace, { claw: stands ? 0 : secs }) : []), ...(pace === 'run' ? [] : up ? [stay('front', 4), stay('sit', tools.dice.between(4, 12))] : [stay('shake', 0.9)])];
+    ...(up || !stands ? climbUpon(climb, pace, { claw: stands ? 0 : secs }) : []), ...(up || stands ? [] : [stay('land', 0.36)]), ...(pace === 'run' ? [] : up ? [stay('front', 4), stay('sit', tools.dice.between(4, 12))] : [stay('shake', 0.9)])];
 }
 
 /** How she takes one piece of a course, quickly. */

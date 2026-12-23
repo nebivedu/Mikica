@@ -1,6 +1,6 @@
 import { clamp } from './raster.js';
 import { ALL, COURSE, IN_AIR, isFixed, lasts, MOST, MOST_PIECES, offers, PIECES, TOPS } from './catalog.js';
-import { jointFor, jointNear } from './joints.js';
+import { jointFor, jointNear, roomFor } from './joints.js';
 import { addBit, addProp, bodyPoint, dropProp, LOUDNESS, need, play, propOf, setMotion, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
 import { bedPlan, coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, napPlan, stay, stayIn, walkTo, zoomies } from './plans.js';
 import { bedOf } from './ideas.js';
@@ -69,7 +69,7 @@ function putThing(state, prop, speed, { surfaces, world }) {
 /** Hangs a piece up: with a click where it joins something, or just in the air. */
 function hangPiece(state, prop, joint) {
   const hung = setProp(state, prop.id, { on: IN_AIR, vx: 0, vy: 0, tie: null, ...(joint ?? {}) }), size = sizeOf(state);
-  if (!joint || joint.tie.how === 'face') return play(hung, 'plop', 0.4);
+  if (!joint?.tie || joint.tie.how === 'face') return play(hung, 'plop', 0.4);
   const { w, h } = PIECES[prop.kind], side = joint.tie.how === 'side' ? -joint.tie.side : joint.tie.how === 'end' ? -joint.tie.side : 0;
   const [x, y] = [joint.x + side * (w / 2) * size, joint.y - (side ? Math.min(h, 12) / 2 : h) * size];
   return [-1, 0, 1].reduce((next, n) => addBit(next, 'spark', x + n * 6 * size, y - Math.abs(n) * 3 * size, { vx: n * 10, vy: -14 * size, life: 0.6 }), play(hung, 'plop', 0.6));
@@ -213,7 +213,12 @@ function besideHer(state, { world, surfaces }) {
 function hangSomewhere(state, kind, tools) {
   const size = sizeOf(state), { x, y } = besideHer(state, tools), beside = kind === 'scratcher' ? { x, y: tools.world.floor - 2 } : { x, y: y + 42 * size };
   const given = offer(state, kind, beside), piece = given.props.at(-1), others = given.props.slice(0, -1);
-  return hangPiece(given, piece, jointNear(kind, state.cat.x, others, tools.world, size) ?? jointFor(piece, beside, others, tools.world, size));
+  return hangPiece(given, piece, jointNear(kind, state.cat.x, others, tools.world, size) ?? besideOthers(piece, beside, others, tools.world, size));
+}
+
+function besideOthers(piece, at, others, world, size) {
+  const place = roomFor(piece, at, others, world, size);
+  return jointFor(piece, place, others, world, size) ?? { ...place, tie: null };
 }
 
 const PORTIONS = 3; // of one food that may stand around
@@ -241,11 +246,15 @@ function askCourse(state, tools) {
 
 const MANY = (kind) => Object.hasOwn(TOPS, kind); // these can be had several times
 
+/** The oldest one makes room for a new one, but not while something hangs on it. */
+const oldest = (some, props) => (some.find((prop) => !props.some((other) => other.tie?.to === prop.id)) ?? some[0]).id;
+
 /** One toy of a kind at a time; choosing something held by the cursor again puts it away. */
 function offer(state, kind, { x, y }, taken = false) {
   const same = state.props.filter((prop) => prop.kind === kind);
   if (MANY(kind)) {
-    const tooMany = same.length >= (isFixed(kind) ? MOST_PIECES : MOST) ? same[0].id : state.props.filter((prop) => lasts(prop.kind)).length >= ALL ? state.props.find((prop) => lasts(prop.kind)).id : null;
+    const all = state.props.filter((prop) => lasts(prop.kind)), full = same.length >= (isFixed(kind) ? MOST_PIECES : MOST) ? same : all.length >= ALL ? all : null;
+    const tooMany = full && oldest(full, state.props);
     return play(addProp(dropProp(state, tooMany), kind, x, y, { fresh: true, ...(isFixed(kind) ? { on: IN_AIR } : {}) }), 'chirp', 0.4);
   }
   if (FOOD[kind]) return play(addProp({ ...state, props: state.props.filter((prop) => prop.kind !== kind || prop.left === 1).filter((prop, _, all) => prop.kind !== kind || all.filter((p) => p.kind === kind).indexOf(prop) < PORTIONS - 1) }, kind, x, y), 'chirp', 0.4);

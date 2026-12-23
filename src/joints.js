@@ -36,7 +36,7 @@ export function placeOf(kind, tie, props, world, size) {
 }
 
 /** Whether a tie leads to the piece with this id, perhaps over others. */
-const leadsTo = (tie, id, props, n = 0) => Boolean(tie) && (tie.to === id || (n <= props.length && leadsTo(props.find((prop) => prop.id === tie.to)?.tie, id, props, n + 1)));
+export const leadsTo = (tie, id, props, n = 0) => Boolean(tie) && (tie.to === id || (n <= props.length && leadsTo(props.find((prop) => prop.id === tie.to)?.tie, id, props, n + 1)));
 
 /** Every way a piece could hang: beside each window, and at both ends of every other piece. */
 function tiesFor(prop, y, others, world, size) {
@@ -58,24 +58,31 @@ function boundsOf(kind, { x, y }, size) {
 }
 
 /** Whether a piece has room there: on the screen, on the visible part of its window and not on top of another piece. */
-function isFree(kind, place, tie, others, world, size) {
-  const mine = boundsOf(kind, place, size), wide = (PIECES[kind].w / 2) * size;
-  if (place.x < wide - 1 || place.x > world.w - wide + 1 || covered(world, tie.to, middleOf(kind, place, size))) return false;
+function isFree(prop, place, others, world, size) {
+  const { kind } = prop, mine = boundsOf(kind, place, size), wide = (PIECES[kind].w / 2) * size;
+  if (place.x < wide - 1 || place.x > world.w - wide + 1 || covered(world, place.tie?.to, middleOf(kind, place, size))) return false;
   return !others.some((other) => {
-    if (!PIECES[other.kind] || other.hidden) return false;
+    if (!PIECES[other.kind] || other.hidden || (prop.id && leadsTo(other.tie, prop.id, others))) return false; // what hangs on it comes along
     const its = boundsOf(other.kind, other, size);
     return mine.x0 < its.x1 && mine.x1 > its.x0 && mine.y0 < its.y1 && mine.y1 > its.y0;
   });
 }
 
-const placesFor = (kind, ties, others, world, size) => ties.map((tie) => ({ ...placeOf(kind, tie, others, world, size), tie }))
-  .filter((place) => isFree(kind, place, place.tie, others, world, size));
+const placesFor = (prop, ties, others, world, size) => ties.map((tie) => ({ ...placeOf(prop.kind, tie, others, world, size), tie }))
+  .filter((place) => isFree(prop, place, others, world, size));
+
+/** The nearest place to the left or right of this one where a piece does not cover another. */
+export function roomFor(prop, at, others, world, size) {
+  const step = (PIECES[prop.kind].w + 24) * size;
+  const places = Array.from({ length: 24 }, (_, n) => ({ ...at, x: at.x + Math.ceil(n / 2) * (n % 2 ? step : -step) }));
+  return places.find((place) => isFree(prop, place, others, world, size)) ?? at;
+}
 
 /** The joint a piece clicks into when it is let go at a place, {x, y, tie}: at the nearest one, else flat on the window there, else none. */
 export function jointFor(prop, at, others, world, size, reach = CLICK_NEAR) {
   const { windows, pieces } = tiesFor(prop, at.y, others, world, size);
   const far = (place) => Math.hypot(place.x - at.x, place.y - at.y) - (place.tie.how === 'side' ? 2 * size : 0); // a window holds better than another piece
-  const [best] = placesFor(prop.kind, [...windows, ...pieces], others, world, size).filter((place) => far(place) <= reach * size).sort((a, b) => far(a) - far(b));
+  const [best] = placesFor(prop, [...windows, ...pieces], others, world, size).filter((place) => far(place) <= reach * size).sort((a, b) => far(a) - far(b));
   if (best) return best;
   const middle = middleOf(prop.kind, at, size), box = world.windows.find((window) => contains(window, middle.x, middle.y));
   return box ? { x: at.x, y: at.y, tie: { to: box.id, how: 'face', side: 0, across: at.x - box.x, down: at.y - box.y } } : null;
@@ -87,8 +94,8 @@ export function jointNear(kind, x, others, world, size) {
   const { h, level } = PIECES[kind], rope = isRope(kind), y = world.floor - (rope ? 8 : EASY) * size;
   const { windows, pieces } = tiesFor({ kind }, y, others, world, size);
   const fits = (place) => place.y - (level || h) * size > world.top + 62 * size && place.y < world.floor - 2 * size;
-  const beside = placesFor(kind, windows, others, world, size).filter(fits).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
-  const further = placesFor(kind, pieces.toReversed(), others, world, size).filter(fits);
+  const beside = placesFor({ kind }, windows, others, world, size).filter(fits).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+  const further = placesFor({ kind }, pieces.toReversed(), others, world, size).filter(fits);
   return (rope ? [...beside, ...further] : [...further, ...beside])[0] ?? null;
 }
 
@@ -98,10 +105,27 @@ function windowOf(tie, others, n = 0) {
   return onWindow(tie) ? tie.to : windowOf(others.find(({ id }) => id === tie.to)?.tie, others, n + 1);
 }
 
+const SAME = 3; // dots a window may be off and still be the one a piece hung on
+/** The window on which a piece would hang just where it is now: its own, which got a new name, or one that took its place. */
+const windowFor = (prop, world, size) => world.windows.find((box) => {
+  const place = besideWindow(prop.kind, prop.tie, box, size);
+  return Math.hypot(place.x - prop.x, place.y - prop.y) <= SAME * size;
+});
+
+const LOOSE = 20; // dots of a single piece in the air that stay on the screen
+/** How far a piece in the air has to move sideways to be on the screen, with everything that hangs on it. */
+function inward(prop, others, world, size) {
+  const row = others.filter((other) => leadsTo(other.tie, prop.id, others)), alone = !prop.tie && !row.length;
+  const half = ({ kind }) => (alone ? LOOSE : PIECES[kind].w / 2) * size;
+  const [x0, x1] = [Math.min(...[prop, ...row].map((one) => one.x - half(one))), Math.max(...[prop, ...row].map((one) => one.x + half(one)))];
+  if (x1 - x0 > world.w) return clamp(prop.x, half(prop), world.w - half(prop)) - prop.x; // a row wider than the screen
+  return Math.max(0, -x0) - Math.max(0, x1 - world.w);
+}
+
 /** Fixed pieces: they follow what they hang on. Without it they stay where they are, and wait for their window to come back. */
 export function hangOn(prop, others, world, size) {
-  const place = prop.tie && placeOf(prop.kind, prop.tie, others, world, size), still = { on: 'air', vx: 0, vy: 0 };
-  if (place) return { ...place, ...still, hidden: covered(world, windowOf(prop.tie, others), middleOf(prop.kind, place, size)) };
-  const edge = 20 * size, waits = onWindow(prop.tie);
-  return { ...still, x: clamp(prop.x, edge, world.w - edge), y: clamp(prop.y, world.top + edge, world.floor), hidden: false, tie: waits ? prop.tie : null };
+  const lost = onWindow(prop.tie) && !world.windows.some(({ id }) => id === prop.tie.to), found = lost && windowFor(prop, world, size);
+  const tie = found ? { ...prop.tie, to: found.id } : prop.tie, place = tie && placeOf(prop.kind, tie, others, world, size), still = { on: 'air', vx: 0, vy: 0 };
+  if (place) return { ...place, ...still, tie, hidden: covered(world, windowOf(tie, others), middleOf(prop.kind, place, size)) };
+  return { ...still, x: prop.x + inward(prop, others, world, size), y: clamp(prop.y, world.top + LOOSE * size, world.floor), hidden: false, tie: lost ? prop.tie : null };
 }

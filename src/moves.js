@@ -52,7 +52,7 @@ function holdCat(state, { dt }) {
 /** What she can hold on to: a scratcher, a window, or the side of the screen. */
 const wallFor = ({ climbs = [], world }, id, size) => {
   const mat = climbs.find((climb) => climb.id === id);
-  return mat ? { id, x: mat.edge, y: mat.y, w: 0, h: mat.foot - mat.y, to: mat.to, over: mat.over } : wallBox(world, id, size);
+  return mat ? { id, x: mat.x, y: mat.top, w: mat.w, h: mat.foot - mat.top, goal: mat.y, to: mat.to, over: mat.over } : wallBox(world, id, size); // what is above it may come and go, so she counts from the scratcher itself
 };
 
 /** Holds on to the side of a window, also when it moves. */
@@ -87,7 +87,7 @@ function catchIt(state, grab, tools) {
   if (grab.wall) {
     const box = wallFor(tools, grab.wall, size);
     const edge = box && (grab.side < 0 ? box.x : box.x + box.w) + grab.side * BESIDE * size;
-    if (!box || Math.abs(edge - cat.x) > 26 * size || cat.y < box.y) return withCat(state, { aim: null });
+    if (!box || Math.abs(edge - cat.x) > 26 * size || cat.y < (box.goal ?? box.y)) return withCat(state, { aim: null });
     return setMotion(withCat(state, { wall: { id: grab.wall, side: grab.side, down: cat.y - box.y }, vx: 0, vy: 0, facing: -grab.side }), 'climb');
   }
   const ledge = surfaceUnder(surfaces, cat.aim, cat.x);
@@ -216,10 +216,10 @@ export const MOVES = {
   scale(state, step, tools) {
     const { cat } = state, size = sizeOf(state), box = wallFor(tools, step.id, size);
     if (!box) return [state, true];
-    const edge = step.side < 0 ? box.x : box.x + box.w;
+    const edge = step.side < 0 ? box.x : box.x + box.w, goal = box.goal ?? box.y;
     if (!state.memo) {
       if (cat.on !== null && state.stepT < GATHER_TIME) return [setMotion(faceTo(state, edge), 'gather'), false];
-      const y = Math.max(box.y + 30 * size, Math.min(box.y + box.h - 6 * size, cat.y - 34 * size));
+      const y = Math.max(goal + 30 * size, Math.min(box.y + box.h - 6 * size, cat.y - 34 * size));
       const up = withCat(state, { ...launch(cat, edge + step.side * BESIDE * size, y, 1, size), on: null, speed: 0, aim: null, grab: { wall: step.id, side: step.side }, facing: -step.side, motion: 'leap', motionT: 0 });
       return [{ ...play(up, 'hop', 0.3), memo: { leapt: true } }, false];
     }
@@ -230,9 +230,9 @@ export const MOVES = {
     }
     const speed = (step.fast ? 120 : 60) * (0.6 + 0.4 * Math.sin(state.stepT * 11)), move = speed * size * Math.min(tools.dt, 0.1);
     const down = cat.wall.down - move;
-    if (down > 22 * size) return [setMotion(withCat(state, { wall: { ...cat.wall, down }, phase: cat.phase + move / size / CYCLES.walk }), 'climb'), false];
+    if (box.y + down > goal + 22 * size) return [setMotion(withCat(state, { wall: { ...cat.wall, down }, phase: cat.phase + move / size / CYCLES.walk }), 'climb'), false];
     const over = box.over ?? edge - step.side * MARGIN * size, ledge = surfaceUnder(tools.surfaces, box.to === undefined ? step.id : box.to, over);
-    if (ledge) return [holdEdge(state, ledge, over), true];
+    if (ledge && cat.y > ledge.y - 12 * size) return [holdEdge(state, ledge, over), true];
     return [setMotion(withCat(state, { wall: null, aim: null, facing: step.side, vx: step.side * 110 * size, vy: -190 * size }), 'leap'), true]; // nothing to stand on up there, so she pushes herself off
   },
 

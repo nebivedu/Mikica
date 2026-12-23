@@ -72,7 +72,7 @@ function jumpDown(a, b, x, at, size, pace) {
 /** Up a scratcher and over the edge above it. */
 export const climbUpon = (climb, pace, { look = 0.6, hang = 0.5, ...more } = {}) => [
   { do: 'go', x: climb.at, pace }, { do: 'face', x: climb.edge }, ...(pace === 'run' ? [] : [{ do: 'stay', motion: 'lookUp', secs: look }]),
-  { do: 'scale', id: climb.id, side: climb.side, fast: pace === 'run', ...more }, { do: 'pullUp', hang: pace === 'run' ? 0.15 : hang },
+  { do: 'scale', id: climb.id, side: climb.side, fast: pace === 'run', ...more }, { do: 'pullUp', hang: pace === 'run' ? 0.15 : hang }, { do: 'air' },
 ];
 
 /** Steps that bring her to the surface with the given name, near x. Empty when she is there or cannot get there. */

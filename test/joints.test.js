@@ -7,16 +7,9 @@ import { surfacesWith } from '../src/things.js';
 import { climbsOf } from '../src/climbs.js';
 import { createDice } from '../src/rng.js';
 import { create } from '../src/index.js';
-import { box, choose, desk, FLOOR_Y, live, placed } from './help.mjs';
+import { box, choose, desk, drag, FLOOR_Y, handAt as at, live, placed, put } from './help.mjs';
 
 const SIZE = 1.5, SHELF = 56 * SIZE;
-const at = (x, y, windows = [], more = {}) => desk({ cursor: { x, y }, away: 0, windows, ...more });
-/** Dragged out of the panel, held for a moment and let go; x and y are where the hand is, in the middle of the piece. */
-const put = (state, kind, x, y, windows = []) => live(live(state, 0.2, { world: at(x, y, windows, { pressed: true }), events: [{ type: 'take', id: `climb.${kind}`, x, y }] }), 0.3, { world: at(x, y, windows), events: [{ type: 'up' }] });
-const drag = (state, id, x, y, windows = []) => {
-  const { x: px, y: py } = propOf(state, id), down = live(state, 0.05, { world: at(px, py - 4, windows, { pressed: true }), events: [{ type: 'down', x: px, y: py - 4, target: id }] });
-  return live(live(down, 0.2, { world: at(x, y - 4, windows, { pressed: true }) }), 0.1, { world: at(x, y - 4, windows), events: [{ type: 'up' }] });
-};
 const toolsFor = (state, world, seed = 1) => {
   const surfaces = surfacesWith(surfacesOf(world, SIZE), state.props, world, SIZE);
   return { world, dice: createDice(seed), dt: 1 / 30, surfaces, climbs: climbsOf(state.props, surfaces, world, SIZE) };

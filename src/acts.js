@@ -195,6 +195,7 @@ export const ACTS = {
 
   /** The next piece of the course is planned only now, from where she really is. */
   course: (state, { ids }, tools) => {
+    if (state.cat.on === null) return [state, false]; // first she lands
     const [id, ...rest] = ids, piece = propOf(state, id);
     const more = piece && !piece.hidden && piece.on !== null ? [...piecePlan(state, piece, tools), effectOf('bit', { kind: 'spark' })] : [];
     return [{ ...need(state, { fun: 0.04 }), plan: [state.plan[0], ...more, ...(rest.length ? [{ do: 'course', ids: rest }] : []), ...state.plan.slice(1)] }, true];

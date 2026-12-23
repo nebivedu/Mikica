@@ -1,5 +1,5 @@
 import { PIECES } from './catalog.js';
-import { onWindow } from './joints.js';
+import { onWindow, SHORTEST } from './joints.js';
 
 /** How ties are saved. Pieces are named by their place in the list; a window has another name after a restart and is found by where it is. */
 const isSide = (side) => side === -1 || side === 1;
@@ -18,6 +18,9 @@ export function readTie(raw, kind) {
   if (how === 'side') return isSide(side) && Number.isFinite(down) ? { to: null, how, side, down, flush: flush === true } : null;
   return ['end', 'under', 'over'].includes(how) && isSide(side) && Number.isInteger(to) ? { to, how, side } : null;
 }
+
+/** The saved height of a scratcher in dots; undefined for other pieces and older saves. */
+export const readHigh = (high, kind) => (PIECES[kind]?.level === 0 && Number.isFinite(high) ? Math.max(SHORTEST, Math.round(high)) : undefined);
 
 /** Whether a piece of one kind can hang on one of another kind like this. */
 export function canHang(kind, how, other) {

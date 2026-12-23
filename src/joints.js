@@ -6,7 +6,7 @@ const CLICK_NEAR = 22; // dots around a joint in which a piece clicks into it
 const FLUSH = 14; // dots around the top edge of a window in which a piece lines up with it
 const LOWEST = 90; // dots above the floor down to which a scratcher goes when its window hangs higher, so that she can reach it
 const UPPER = 20; // dots below the upper end of a scratcher at which it has to be seen
-const SHORTEST = 37; // dots: both its ends and one piece of rope
+export const SHORTEST = 37; // dots: both its ends and one piece of rope
 const isRope = (kind) => PIECES[kind]?.level === 0;
 
 const contains = (box, x, y) => x > box.x && x < box.x + box.w && y > box.y && y < box.y + box.h;
@@ -123,23 +123,28 @@ function windowOf(tie, others, n = 0) {
 
 const SAME = 3; // dots a window may be off and still be the one a piece hung on
 const GROWN = { x: 20, y: 8 }; // the same after a restart, when a piece may have another size than before
-/** The window on which a piece would hang just where it is now: its own, which got a new name, or one that took its place. */
-function windowFor(prop, world, size) {
-  const restarted = prop.tie.to === null, atSideOf = prop.tie.how === 'side', long = restarted && atSideOf && isRope(prop.kind), slack = restarted && atSideOf ? GROWN : { x: SAME, y: SAME };
-  const fits = world.windows.map((box) => {
-    const place = besideWindow(prop.kind, prop.tie, box, world, size), top = (one) => one.y - highOf({ kind: prop.kind, high: one.high }) * size;
-    const [dx, dy] = [Math.abs(place.x - prop.x), Math.max(Math.abs(place.y - prop.y), Math.abs(top(place) - top(prop)))];
-    return { box, far: dx + dy, same: dx <= slack.x * size && (long ? prop.y > box.y && top(prop) < place.y : dy <= slack.y * size) }; // the height of a scratcher is not saved
-  }).filter(({ same }) => same);
-  return fits.sort((a, b) => a.far - b.far)[0]?.box;
+/** Whether another scratcher already hangs at this side of a window. */
+const isTaken = (box, side, others) => others.some(({ kind, tie }) => isRope(kind) && tie?.how === 'side' && tie.to === box.id && tie.side === side);
+
+/** How a piece hangs whose window has another name now: on the window at the same place, or on one that took its place. */
+function tieFound(prop, others, world, size) {
+  const { tie } = prop, rope = isRope(prop.kind) && tie.how === 'side', restarted = tie.to === null && tie.how === 'side', slack = restarted ? GROWN : { x: SAME, y: SAME };
+  const top = ({ y, high }) => y - highOf({ kind: prop.kind, high }) * size;
+  const fits = world.windows.filter((box) => !rope || !isTaken(box, tie.side, others)).map((box) => {
+    const place = besideWindow(prop.kind, tie, box, world, size), dx = Math.abs(place.x - prop.x), dy = Math.max(Math.abs(place.y - prop.y), Math.abs(top(place) - top(prop)));
+    const overlaps = rope && restarted && prop.y > box.y && top(prop) < place.y; // it may have another height by now
+    return { box, far: dx + dy, same: dx <= slack.x * size && (overlaps || dy <= slack.y * size) };
+  }).filter(({ same }) => same).sort((a, b) => a.far - b.far);
+  if (fits.length) return { ...tie, to: fits[0].box.id };
+  const { x, y } = middleOf(prop.kind, prop, size), under = rope && restarted && world.windows.find((box) => contains(box, x, y));
+  return under ? { to: under.id, how: 'face', side: 0, across: prop.x - under.x, down: prop.y - under.y } : null; // moved while she was away
 }
 
-/** Scratchers once hung in the middle of windows too; now they belong to the nearer side that is free. */
+/** Scratchers do not hang in the middle of a window; they belong to the nearer side that is free. */
 function atSide(prop, tie, others, world) {
   const box = isRope(prop.kind) && tie?.how === 'face' && world.windows.find(({ id }) => id === tie.to);
   if (!box) return tie;
-  const nearer = tie.across < box.w / 2 ? -1 : 1, taken = (side) => others.some((other) => isRope(other.kind) && other.tie?.how === 'side' && other.tie.to === box.id && other.tie.side === side);
-  const side = [nearer, -nearer].find((one) => !taken(one));
+  const nearer = tie.across < box.w / 2 ? -1 : 1, side = [nearer, -nearer].find((one) => !isTaken(box, one, others));
   return side ? { to: box.id, how: 'side', side, down: 0, flush: false } : null;
 }
 
@@ -155,8 +160,8 @@ function inward(prop, others, world, size) {
 
 /** Fixed pieces: they follow what they hang on. Without it they stay where they are, and wait for their window to come back. */
 export function hangOn(prop, others, world, size) {
-  const lost = onWindow(prop.tie) && !world.windows.some(({ id }) => id === prop.tie.to), found = lost && windowFor(prop, world, size);
-  const tie = atSide(prop, found ? { ...prop.tie, to: found.id } : prop.tie, others, world), place = tie && placeOf(prop.kind, tie, others, world, size), still = { on: 'air', vx: 0, vy: 0 };
+  const lost = onWindow(prop.tie) && !world.windows.some(({ id }) => id === prop.tie.to);
+  const tie = atSide(prop, (lost && tieFound(prop, others, world, size)) || prop.tie, others, world), place = tie && placeOf(prop.kind, tie, others, world, size), still = { on: 'air', vx: 0, vy: 0 };
   if (place) return { ...place, ...still, tie, hidden: covered(world, windowOf(tie, others), eyeOf(prop.kind, { ...place, tie }, size)) };
   const y = clamp(prop.y, world.top + LOOSE * size, world.floor), high = prop.high && Math.min(prop.high, Math.max(SHORTEST, Math.floor((y - world.top) / size))); // she may have got bigger in the meantime
   return { ...still, x: prop.x + inward(prop, others, world, size), y, high, hidden: false, tie: lost ? prop.tie : null };

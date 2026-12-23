@@ -143,9 +143,33 @@ test('scratchers from before that hung short on a window or at its side fit it a
   const windows = [box({ y: 330, h: 440 })], world = desk({ windows });
   for (const [x, y, tie, side] of [[291, 520, { how: 'side', side: -1, down: 190, flush: false }, -1], [420, 610, { how: 'face', across: 120, down: 280 }, -1], [900, 610, { how: 'face', across: 600, down: 280 }, 1]]) {
     const old = JSON.parse(writeSaved(put(placed(), 'scratcher', 285, 700, windows), 10));
-    const saved = JSON.stringify({ ...old, things: [{ ...old.things[0], x, y, tie }] });
+    const saved = JSON.stringify({ ...old, things: [{ ...old.things[0], x, y, tie, high: undefined }] }); // heights were not saved then
     const now = live(createState({ seed: 1, world, saved, now: 20 }), 0.3, { world }), mat = drawnFrom(now, now.props[0].id);
     assert.deepEqual([now.props[0].tie.how, now.props[0].tie.side], ['side', side]);
     near(mat.top, 330); near(mat.end, 770); near(mat.x, side < 0 ? 291 : 1009);
+  }
+});
+
+test('a scratcher whose window is somewhere else after a restart keeps its height, or goes to the side of the window it is on now', () => {
+  const now = put(placed(), 'scratcher', 285, 700, [box({ y: 330, h: 440 })]), saved = writeSaved(now, 10);
+  const alone = desk(), loose = live(createState({ seed: 1, world: alone, saved, now: 20 }), 0.3, { world: alone }), mat = drawnFrom(loose, loose.props[0].id);
+  near(mat.top, 330); near(mat.end, 770);
+  assert.equal(live(loose, 0.3, { world: desk({ windows: [box({ y: 330, h: 440 })] }) }).props[0].tie.to, 'w', 'its window opened later');
+  const moved = desk({ windows: [box({ x: 200, y: 300, h: 500 })] }), beside = live(createState({ seed: 1, world: moved, saved, now: 20 }), 0.3, { world: moved }), other = drawnFrom(beside, beside.props[0].id);
+  near(other.top, 300); near(other.end, 800); near(other.x, 191);
+});
+
+test('after a restart two scratchers do not take the same side of a window, and damaged heights do no harm', () => {
+  const upper = box({ id: 'a', y: 130, h: 250 }), lower = box({ id: 'b', y: 720, h: 100 }), both = [upper, lower];
+  const now = put(put(placed(), 'scratcher', 285, 180, both), 'scratcher', 285, 790, both), saved = writeSaved(now, 10);
+  assert.deepEqual(now.props.map(({ tie }) => [tie.to, tie.side]), [['a', -1], ['b', -1]]);
+  for (const windows of [[box({ y: 130, h: 640 })], [lower], both]) {
+    const world = desk({ windows }), again = live(createState({ seed: 1, world, saved, now: 20 }), 0.5, { world }), hung = again.props.filter(({ tie }) => tie?.to).map(({ tie }) => `${tie.to} ${tie.side}`);
+    assert.equal(new Set(hung).size, hung.length, hung.join());
+    assert.ok(hung.length > 0);
+  }
+  for (const high of [1e9, -5, 'tall', null]) {
+    const data = JSON.parse(saved), world = desk(), again = live(createState({ seed: 1, world, saved: JSON.stringify({ ...data, things: data.things.map((thing) => ({ ...thing, high })) }), now: 20 }), 0.3, { world });
+    again.props.forEach(({ id }) => { const mat = drawnFrom(again, id); assert.ok(mat.top >= 24 && mat.end > mat.top + 30 && mat.end <= FLOOR_Y + 1, `${high}: ${mat.top} to ${mat.end}`); });
   }
 });

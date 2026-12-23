@@ -1,6 +1,6 @@
 /** The panel of the preview: how she is, a page of pictures for every group, and the settings. */
 function createPanel({ cat, picture, isHidden, choose, take }) {
-  let box = null, page = 'feed', drawn = '';
+  let box = null, page = 'feed', drawn = '', wanted = { x: 0, y: 0 };
   const make = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -8,11 +8,11 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
     return node;
   };
   const button = (className, text, act) => { const node = make('button', className, text); node.type = 'button'; node.addEventListener('click', act); return node; };
-  const pick = (id) => { choose(id); setTimeout(refresh, 60); };
+  const pick = (id, hand) => { choose(id); if (hand) close(); else setTimeout(refresh, 60); }; // with something in the hand, the panel would only be in the way
 
   /** A picture that is clicked to choose it or pulled out to put it somewhere. */
-  function tile({ id, title, art, checked, drag }) {
-    const node = button('tile', undefined, () => { if (!node.pulled) pick(id); node.pulled = false; });
+  function tile({ id, title, art, checked, drag, hand }) {
+    const node = button('tile', undefined, () => { if (!node.pulled) pick(id, hand); node.pulled = false; });
     const frame = make('span');
     frame.append(picture(art, 68, 54));
     node.append(frame, make('b', '', title));
@@ -59,12 +59,15 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
     const about = make('div', 'about'), face = make('div', 'face'), text = make('div'), name = make('h2', '', data.name), needs = make('dl', 'needs');
     face.append(picture(data.face, 84, 70));
     name.append(make('span', '', data.mood));
-    for (const { title, value } of data.needs) {
-      const one = make('div'), bar = make('dd'), fill = make('i', value < 0.35 ? 'low' : '');
-      fill.style.width = `${Math.round(value * 100)}%`;
-      bar.append(fill); one.append(make('dt', '', title), bar); needs.append(one);
+    for (const { title, hearts, low, text: spoken } of data.needs) {
+      const one = make('div', low ? 'low' : ''), row = make('dd');
+      row.setAttribute('role', 'img'); row.setAttribute('aria-label', spoken);
+      row.append(...hearts.map((art) => picture(art, 14, 14)));
+      one.append(make('dt', '', title), row); needs.append(one);
     }
-    text.append(name, needs); about.append(face, text);
+    const mute = button('mute', undefined, () => pick(data.mute.id));
+    mute.title = data.mute.title; mute.setAttribute('aria-label', data.mute.title); mute.append(picture(data.mute.art, 20, 14));
+    text.append(name, needs); about.append(face, text, mute);
     const pages = make('div', 'pages'), tabs = make('div', 'tabs'), body = make('div', 'page');
     tabs.setAttribute('role', 'tablist');
     for (const { id, title } of [...data.tabs, { id: 'settings', title: data.settings.title }]) {
@@ -86,14 +89,25 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
   /** Draws the panel again, but only when something on it has changed. */
   function refresh() {
     if (!box || box.classList.contains('away')) return;
-    const data = cat.panel(), rounded = { ...data, needs: data.needs.map((need) => ({ ...need, value: Math.round(need.value * 50) / 50 })) };
-    const key = JSON.stringify([rounded, page, isHidden()]);
+    const data = cat.panel(), key = JSON.stringify([data, page, isHidden()]);
     if (key === drawn) return;
+    const down = box.querySelector('.page')?.scrollTop ?? 0, same = box.dataset.page === page;
     const focused = [...box.querySelectorAll('button')].indexOf(document.activeElement);
     drawn = key;
-    draw(rounded);
+    draw(data);
+    box.dataset.page = page;
+    if (same) box.querySelector('.page').scrollTop = down;
     if (focused >= 0) box.querySelectorAll('button')[focused]?.focus({ preventScroll: true });
   }
+
+  /** Where it was asked for, but never outside the page. */
+  function place() {
+    if (!box) return;
+    const { width, height } = box.getBoundingClientRect();
+    box.style.left = `${Math.max(6, Math.min(wanted.x, innerWidth - width - 6))}px`;
+    box.style.top = `${Math.max(32, Math.min(wanted.y, innerHeight - height - 6))}px`;
+  }
+  addEventListener('resize', place);
 
   function close() { box?.remove(); box = null; drawn = ''; document.getElementById('status').setAttribute('aria-expanded', 'false'); }
   function open(x, y) {
@@ -102,9 +116,8 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Mikica');
     document.body.append(box);
     refresh();
-    const { width, height } = box.getBoundingClientRect();
-    box.style.left = `${Math.max(6, Math.min(x, innerWidth - width - 6))}px`;
-    box.style.top = `${Math.max(32, Math.min(y, innerHeight - height - 6))}px`;
+    wanted = { x, y };
+    place();
     document.getElementById('status').setAttribute('aria-expanded', 'true');
   }
   return { open, close, refresh, isOpen: () => box !== null, holds: (node) => box !== null && node instanceof Node && box.contains(node) };

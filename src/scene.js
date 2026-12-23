@@ -9,8 +9,8 @@ import { mouthAt } from './plans.js';
 import { isEmptyBowl } from './props.js';
 
 const PLACES = new Set(POSE_KEYS.filter((key) => /[XYR]$|^arch$|Length$|Floor$/.test(key) && !/^gaze|^patch|^twitch/.test(key)));
-const BIG = /^(box|towel|cushion|tree|plant|fishbowl|books|parcel)-/; // she can be in, on or before them, so she is touched first
-const TOUCHABLE = new Set(['yarn', 'mouse', 'note', 'rose', 'leaf', 'fish', 'chicken', 'shrimp', 'kibble', 'water', 'catnip']);
+const BIG = /^(box|towel|cushion|tree|plant|fishbowl|books|parcel|post|tower|house|steps|shelf|bridge|tunnel|hoop)-/; // she can be in, on or before them, so she is touched first
+const TOUCHABLE = new Set(['yarn', 'mouse', 'note', 'rose', 'leaf', 'fish', 'chicken', 'shrimp', 'kibble', 'water', 'catnip', 'churu', 'feather']);
 const HELD_Z = 14, NEAR = 3; // dots around small things that still count as touching them
 
 /** Rounded pose: while it stays the same, her picture does not have to be drawn again. */
@@ -72,15 +72,19 @@ export function createScene() {
       case 'laser': return [put('laser', HELD_Z, { anchor: 'middle', opacity: 0.85 })];
       case 'butterfly': return [put(Math.floor(prop.t * (state.clock < (prop.nose ?? 0) ? 2 : 9)) % 2 ? 'butterflyA' : 'butterflyB', HELD_Z, { anchor: 'middle' })];
       case 'churu': {
+        if (!prop.held) return [put(picture('churu', { flip: cat.x > prop.x, left: 1 }), 11)];
         const side = cat.x > prop.x ? -1 : 1;
         return [sprite(state, prop.id, picture('churu', { flip: side > 0 }), prop.x + side * 9 * size, prop.y, HELD_Z, { anchor: 'middle' })];
       }
-      case 'feather': return [put('feather', HELD_Z, { anchor: 'middle' }), ...[1, 2, 3, 4, 5, 6].map((n) =>
+      case 'feather': return !prop.held ? [put('feather', 11)] : [put('feather', HELD_Z, { anchor: 'middle' }), ...[1, 2, 3, 4, 5, 6].map((n) =>
         sprite(state, `${prop.id}:${n}`, 'stringDot', cursor.x + ((prop.x - cursor.x) * n) / 7, cursor.y + ((prop.y - 5 * size - cursor.y) * n) / 7, HELD_Z - 1, { anchor: 'middle' }))];
       case 'box': return [put('boxBack', 4), sprite(state, `${prop.id}:front`, 'boxFront', prop.x, prop.y, ['box', 'purrBox', 'duck'].includes(cat.motion) ? 12 : 5)];
       case 'towel': return [['', 'towelBack', 4], [':front', 'towelFront', 12]] // a little lower than the floor, so her outline stays inside
         .map(([end, art, z]) => sprite(state, prop.id + end, art, prop.x, prop.y + 2 * size, z));
-      case 'tree': return [put('tree', 3)];
+      case 'tree': case 'tower': case 'post': case 'steps': case 'shelf': case 'bridge': return [put(prop.kind, 3)];
+      case 'house': case 'tunnel': case 'hoop': // she can be in there: then its front is drawn over her
+        return [['', 'Back', 3], [':front', 'Front', 4]].map(([end, part, z]) => sprite(state, prop.id + end, prop.kind + part, prop.x, prop.y + 2 * size, // a little low, to cover her outline
+          inHand ? 13 : z === 4 && cat.inside === prop.id ? 12 : z));
       case 'cushion': case 'plant': case 'books': case 'parcel': return [put(prop.kind, 5)];
       case 'fishbowl': return [put(`fishbowl${Math.floor(state.clock / 0.6) % BOWL_FRAMES}`, 5)];
       case 'kibble': case 'water': return [put(isEmptyBowl(prop) ? `${prop.kind}Empty` : prop.kind, 11)];
@@ -128,7 +132,7 @@ export function createScene() {
 
   /** What is under the given point: 'cat', the id of a prop, or null. */
   const hit = (x, y) => {
-    const small = last.find(({ id, x: left, y: top, w, h, scale }) => TOUCHABLE.has(id.split('-')[0])
+    const small = last.find(({ id, z, x: left, y: top, w, h, scale }) => TOUCHABLE.has(id.split('-')[0]) && z < HELD_Z - 1
       && x >= left - NEAR * scale && x <= left + (w + NEAR) * scale && y >= top - NEAR * scale && y <= top + (h + NEAR) * scale);
     if (small) return small;
     const her = last.find(({ id }) => id === 'cat');

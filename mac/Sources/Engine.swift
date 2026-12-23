@@ -22,7 +22,7 @@ struct Card: Equatable {
 struct Moment {
     let sprites: [Sprite]
     let sounds: [(name: String, volume: Float)]
-    let purring: Bool
+    let purr: Float // how loud, 0 when she does not
     let card: Card?
     let resting: Bool // neither she nor her things depend on the windows
     let cursor: CGPoint? // where she holds the mouse cursor, if she has caught it
@@ -75,7 +75,7 @@ final class Engine {
             guard let x = Engine.number(place["x"]), let y = Engine.number(place["y"]) else { return nil }
             return CGPoint(x: x, y: y)
         }
-        return Moment(sprites: sprites, sounds: sounds, purring: raw["purring"] as? Bool ?? false, card: card,
+        return Moment(sprites: sprites, sounds: sounds, purr: Float(Engine.number(raw["purr"]) ?? 0), card: card,
                       resting: raw["resting"] as? Bool ?? false, cursor: caught, delay: Double(Engine.number(raw["delay"]) ?? 0.1))
     }
 

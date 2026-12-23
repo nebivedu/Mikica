@@ -27,6 +27,12 @@ export const LOAF = of({
   patchX: 0.6, patchY: 0,
 });
 
+/** Small and round, all of her behind the front of a house or tunnel, her face at its hole. */
+export const DEN = of({
+  hipX: -3, hipY: 8.4, hipR: 8.4, chestX: 3, chestY: 8.4, chestR: 8.4, midR: 8.8, headX: 1, headY: 9.5, yaw: 0.05,
+  frontLegs: 0, hindLegs: 0, peekL: 0, peekR: 0, tail: -0.7, tailCurl: -2.45, tailFront: 1, tailLength: 14, patchY: 0.5,
+}, LOAF);
+
 export const CURL = of({
   hipX: -8, hipY: 8.4, hipR: 8.6, chestX: 6, chestY: 7.8, chestR: 8, midR: 9, headX: 6, headY: 2.8, roll: -0.12, yaw: 0.1, nod: -0.12,
   frontLegs: 0, hindLegs: 0, peekL: 0, peekR: 0, tail: -0.7, tailCurl: -2.45, tailFront: 1, tailLength: 32,

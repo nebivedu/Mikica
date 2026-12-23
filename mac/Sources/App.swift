@@ -18,6 +18,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var resting = true
     private var holding = false // she has the cursor
     private var tug = 0.0
+    private var clicked = false
     private var care: CarePanel?
     private var link: AnyObject? // a CADisplayLink, which macOS 13 does not have yet
     private var hidden = false
@@ -77,7 +78,7 @@ final class App: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3 + Double(n) * 12) { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.store.log("Asked for \(id), visible: \(self.stage.isVisible)")
+                    self.store.log("Asked for \(id), cursor: \(Int(self.desktop.cursor.x)), \(Int(self.desktop.cursor.y)), visible: \(self.stage.isVisible)")
                     self.choose(String(id))
                 }
             }
@@ -91,9 +92,10 @@ final class App: NSObject, NSApplicationDelegate {
         let now = ProcessInfo.processInfo.systemUptime
         touch.settle()
         care?.settle()
-        let world = desktop.world(resting: resting, away: awayBefore, tug: tug, busy: !stage.isVisible || care?.isOpen == true)
+        let world = desktop.world(resting: resting, away: awayBefore, tug: tug, busy: !stage.isVisible || care?.isOpen == true, clicked: clicked)
         awayBefore = nil
         tug = 0
+        clicked = false
         guard let moment = engine.tick(world: world, seconds: now - last) else {
             if engine.errors > 200 { // something is badly wrong; better no cat than a broken one
                 store.log("Too many errors, closing")
@@ -108,7 +110,7 @@ final class App: NSObject, NSApplicationDelegate {
         sprites = moment.sprites
         stage.draw(moment.sprites, card: moment.card, image: engine.image)
         moment.sounds.forEach { sounds?.play($0.name, volume: $0.volume) }
-        sounds?.set(purring: moment.purring)
+        sounds?.set(purr: moment.purr)
         updateTouch()
         care?.refresh()
         if Date().timeIntervalSince(savedAt) > 60 { save() }
@@ -193,10 +195,21 @@ final class App: NSObject, NSApplicationDelegate {
         touch.onMenu = { [weak self] in self?.openCare(at: NSEvent.mouseLocation) }
         touch.onMove = { [weak self] in self?.cursorMoved(by: $0) }
         // Mouse movement over other apps; macOS asks no permission for it, only for keys.
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseDown]) { [weak self] event in
+            if event.type == .leftMouseDown {
+                MainActor.assumeIsolated { self?.clickedElsewhere() }
+                return
+            }
             let far = hypot(Double(event.deltaX), Double(event.deltaY))
             MainActor.assumeIsolated { self?.cursorMoved(by: far) }
         }
+    }
+
+    /// A click in another app: what hangs on the cursor has to fall, even after the shortest tap.
+    private func clickedElsewhere() {
+        guard !hidden, pausedAt == nil else { return }
+        clicked = true
+        schedule(0)
     }
 
     private func cursorMoved(by far: Double) {
@@ -330,7 +343,7 @@ final class App: NSObject, NSApplicationDelegate {
         if wanted {
             timer?.cancel()
             run(link: false)
-            sounds?.set(purring: false)
+            sounds?.set(purr: 0)
             touch.cover(nil, on: .zero)
             stage.hide()
             save()
@@ -398,7 +411,7 @@ final class App: NSObject, NSApplicationDelegate {
         timer?.cancel()
         run(link: false)
         care?.close()
-        sounds?.set(purring: false)
+        sounds?.set(purr: 0)
         save()
     }
 

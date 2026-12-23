@@ -9,10 +9,13 @@ struct Care: Equatable {
         let art: String
         let checked: Bool
         let pulls: Bool
+        let hand: Bool // ends up in the hand, so the panel would only be in the way
     }
     struct Need: Equatable {
         let title: String
-        let value: CGFloat
+        let hearts: [String]
+        let low: Bool
+        let spoken: String
     }
     struct Group: Equatable {
         let id: String
@@ -24,6 +27,7 @@ struct Care: Equatable {
     let mood: String
     let face: String
     let needs: [Need]
+    let mute: Item
     let tabs: [Group]
     let settings: String
     let rows: [Group]
@@ -32,13 +36,13 @@ struct Care: Equatable {
 
     init?(_ raw: [String: Any]) {
         guard let name = raw["name"] as? String, let mood = raw["mood"] as? String, let face = raw["face"] as? String,
-              let settings = raw["settings"] as? [String: Any] else { return nil }
+              let mute = raw["mute"] as? [String: Any], let settings = raw["settings"] as? [String: Any] else { return nil }
+        self.mute = Care.item(mute)
         self.name = name
         self.mood = mood
         self.face = face
         needs = Care.list(raw["needs"]).map { need in
-            let value = (need["value"] as? NSNumber)?.doubleValue ?? 0
-            return Need(title: need["title"] as? String ?? "", value: CGFloat((value * 50).rounded() / 50))
+            Need(title: need["title"] as? String ?? "", hearts: need["hearts"] as? [String] ?? [], low: need["low"] as? Bool ?? false, spoken: need["text"] as? String ?? "")
         }
         tabs = Care.list(raw["tabs"]).map(Care.group)
         self.settings = settings["title"] as? String ?? ""
@@ -50,19 +54,19 @@ struct Care: Equatable {
     private static func list(_ raw: Any?) -> [[String: Any]] { raw as? [[String: Any]] ?? [] }
     private static func item(_ raw: [String: Any]) -> Item {
         Item(id: raw["id"] as? String ?? "", title: raw["title"] as? String ?? "", other: raw["other"] as? String,
-             art: raw["art"] as? String ?? "", checked: raw["checked"] as? Bool ?? false, pulls: raw["drag"] as? Bool ?? false)
+             art: raw["art"] as? String ?? "", checked: raw["checked"] as? Bool ?? false, pulls: raw["drag"] as? Bool ?? false, hand: raw["hand"] as? Bool ?? false)
     }
     private static func group(_ raw: [String: Any]) -> Group {
         Group(id: raw["id"] as? String ?? "", title: raw["title"] as? String ?? "", hint: raw["hint"] as? String ?? "", items: list(raw["items"]).map(item))
     }
 }
 
-/// Colors of the panel: her pink towel, her yellow-green eyes, warm paper.
+/// Colors of the panel: her pink towel and warm paper.
 enum Paint {
     static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor { NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1) }
     static let paper = rgb(255, 250, 245), ink = rgb(43, 37, 48), soft = rgb(105, 95, 112)
     static let towel = rgb(162, 90, 131), towelSoft = rgb(241, 220, 231), tile = rgb(246, 237, 233)
-    static let eye = rgb(185, 194, 58), low = rgb(214, 89, 79), track = rgb(214, 196, 207)
+    static let low = rgb(168, 50, 44)
 }
 
 /// Counts from the top, like the script and like reading does.
@@ -70,16 +74,27 @@ class TopView: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// A bar that shows how full a need is.
-final class NeedBar: TopView {
-    var value: CGFloat = 1 { didSet { needsDisplay = true } }
+/// Five hearts that show how full a need is.
+final class HeartsView: TopView {
+    var hearts: [CGImage] = [] { didSet { needsDisplay = true } }
     override func draw(_ dirtyRect: NSRect) {
-        Paint.track.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 3, yRadius: 3).fill()
-        (value < 0.35 ? Paint.low : Paint.eye).setFill()
-        let full = NSRect(x: 0, y: 0, width: max(6, bounds.width * value), height: bounds.height)
-        NSBezierPath(roundedRect: full, xRadius: 3, yRadius: 3).fill()
+        for (n, heart) in hearts.enumerated() { Tile.draw(heart, in: NSRect(x: CGFloat(n) * 15, y: 0, width: 14, height: 14)) }
     }
+}
+
+/// A small button that is only a picture, such as the loudspeaker.
+final class PictureButton: NSButton {
+    var picture: CGImage?
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        if isHighlighted {
+            Paint.paper.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+        }
+        if let picture { Tile.draw(picture, in: bounds.insetBy(dx: 6, dy: 6)) }
+    }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill() }
 }
 
 /// A name in the list on the left, or a plain line in the settings.
@@ -134,7 +149,7 @@ final class Tile: NSButton {
         let size = NSSize(width: w * scale, height: h * scale)
         let place = NSRect(x: (box.midX - size.width / 2).rounded(), y: (box.midY - size.height / 2).rounded(), width: size.width, height: size.height)
         NSImage(cgImage: picture, size: size).draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
-                                                   hints: [.interpolation: NSNumber(value: NSImageInterpolation.none.rawValue)])
+                                                   hints: [.interpolation: NSNumber(value: (scale < 1 ? NSImageInterpolation.high : .none).rawValue)])
     }
 
     override var focusRingMaskBounds: NSRect { bounds }
@@ -194,10 +209,12 @@ final class CarePanel: NSObject {
     private let links: Links
     private var shown: Care?
     private var chosen = "feed"
+    private var built = ""
     private var pulling = false
     private var monitor: Any?
     private var pictures: [String: CGImage] = [:]
     private var checkedAt = 0.0
+    private var scrolled = (page: "", y: CGFloat(0))
 
     private static let size = NSSize(width: 424, height: 376)
 
@@ -279,6 +296,9 @@ final class CarePanel: NSObject {
     // MARK: Drawing
 
     private func build(_ care: Care) {
+        let before = page.subviews.compactMap { $0 as? NSScrollView }.first
+        scrolled = (built, before?.documentVisibleRect.minY ?? 0)
+        built = chosen
         page.subviews.forEach { $0.removeFromSuperview() }
         page.addSubview(head(care))
         let groups = care.tabs.map { ($0.id, $0.title) } + [("settings", care.settings)]
@@ -321,24 +341,32 @@ final class CarePanel: NSObject {
         let name = label(care.name, 17, Paint.ink, .semibold), mood = label(care.mood, 13, Paint.soft)
         name.sizeToFit()
         name.setFrameOrigin(NSPoint(x: 110, y: 9))
-        mood.frame = NSRect(x: 116 + name.frame.width, y: 13, width: 290 - name.frame.width, height: 18)
+        mood.frame = NSRect(x: 116 + name.frame.width, y: 13, width: 260 - name.frame.width, height: 18)
         head.addSubview(name)
         head.addSubview(mood)
         for (n, need) in care.needs.enumerated() {
-            let (x, y) = (112 + CGFloat(n % 2) * 154, 35 + CGFloat(n / 2) * 27)
-            let title = label(need.title, 12, Paint.soft), bar = NeedBar(frame: NSRect(x: x, y: y + 17, width: 140, height: 6))
-            title.frame = NSRect(x: x - 2, y: y, width: 140, height: 16)
-            bar.value = need.value
-            bar.setAccessibilityElement(true)
-            bar.setAccessibilityLabel("\(need.title) \(Int(need.value * 100)) %")
+            let (x, y) = (112 + CGFloat(n % 2) * 154, 39 + CGFloat(n / 2) * 24)
+            let title = label(need.title, 12, need.low ? Paint.low : Paint.soft, need.low ? .semibold : .regular)
+            let row = HeartsView(frame: NSRect(x: x + 66, y: y + 1, width: 75, height: 14))
+            title.frame = NSRect(x: x - 2, y: y, width: 68, height: 16)
+            row.hearts = need.hearts.compactMap { image($0) }
+            row.setAccessibilityElement(true)
+            row.setAccessibilityRole(.staticText)
+            row.setAccessibilityLabel(need.spoken)
             head.addSubview(title)
-            head.addSubview(bar)
+            head.addSubview(row)
         }
+        let mute = PictureButton(title: care.mute.title, target: self, action: #selector(pick(_:)))
+        mute.identifier = NSUserInterfaceItemIdentifier(care.mute.id)
+        mute.picture = image(care.mute.art)
+        mute.toolTip = care.mute.title
+        mute.frame = NSRect(x: CarePanel.size.width - 42, y: 6, width: 34, height: 28)
+        head.addSubview(mute)
         return head
     }
 
     private func tiles(_ group: Care.Group, in box: NSRect) -> NSView {
-        let view = TopView(frame: box)
+        let view = TopView(frame: box), bottom = CGFloat((group.items.count + 2) / 3) * 88 + 14
         for (n, item) in group.items.enumerated() {
             let tile = Tile(title: item.title, target: self, action: #selector(pick(_:)))
             tile.item = item
@@ -357,7 +385,20 @@ final class CarePanel: NSObject {
             hint.frame = NSRect(x: 11, y: box.height - 42, width: box.width - 22, height: 34)
             view.addSubview(hint)
         }
-        return view
+        guard bottom > box.height else { return view }
+        view.frame = NSRect(x: 0, y: 0, width: box.width, height: bottom)
+        return scrolling(view, in: box)
+    }
+
+    /// A page that is longer than the panel; it stays where it was when it is drawn again.
+    private func scrolling(_ list: NSView, in box: NSRect) -> NSView {
+        let scroll = NSScrollView(frame: box)
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = list
+        if scrolled.page == chosen { list.scroll(NSPoint(x: 0, y: scrolled.y)) }
+        return scroll
     }
 
     private func settings(_ care: Care, in box: NSRect) -> NSView {
@@ -396,11 +437,7 @@ final class CarePanel: NSObject {
             y += 27
         }
         list.frame = NSRect(x: 0, y: 0, width: box.width - 16, height: y + 8)
-        let scroll = NSScrollView(frame: box)
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.documentView = list
-        return scroll
+        return scrolling(list, in: box)
     }
 
     // MARK: Choosing
@@ -413,7 +450,7 @@ final class CarePanel: NSObject {
     @objc private func pick(_ button: NSButton) {
         guard let id = button.identifier?.rawValue else { return }
         links.choose(id)
-        again()
+        if (button as? Tile)?.item?.hand == true { close() } else { again() }
     }
 
     @objc private func set(_ choice: NSSegmentedControl) {
@@ -439,7 +476,7 @@ final class CarePanel: NSObject {
         chosen = id
         shown = nil
         refresh(now: true)
-        let all = page.subviews.flatMap(\.subviews).compactMap { $0 as? Tile }
+        let all = page.subviews.flatMap { ($0 as? NSScrollView)?.documentView?.subviews ?? $0.subviews }.compactMap { $0 as? Tile }
         return !all.isEmpty && all.allSatisfy { $0.picture != nil }
     }
 }

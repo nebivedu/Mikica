@@ -1,9 +1,9 @@
-import { TOPS } from './catalog.js';
+import { COURSE, isFixed, TOPS } from './catalog.js';
 import { FLOOR, surfaceUnder, wallsOf } from './world.js';
 import { sizeOf, VOICES } from './state.js';
 import { HUNGRY, isNight, TIRED } from './needs.js';
 import {
-  bedPlan, boxPlan, catnipPlan, cupPlan, eatPlan, effect, enjoyPlan, FOOD, giftPlan, huntPlan, lickPlan, napPlan, PREY, scalePlan, stay, walkTo, washPlan, zoomies,
+  bedPlan, boxPlan, catnipPlan, coursePlan, cupPlan, eatPlan, effect, enjoyPlan, FOOD, giftPlan, huntPlan, lickPlan, napPlan, PREY, scalePlan, stay, walkTo, washPlan, zoomies,
 } from './plans.js';
 import { routeTo, toFloor } from './route.js';
 
@@ -37,6 +37,7 @@ const IDEAS = [
   { name: 'knead', weight: (s) => 0.4 + 0.6 * s.needs.love, plan: (s, t) => [stay('knead', t.dice.between(5, 11)), stay('loaf', t.dice.between(8, 20))] },
   { name: 'belly', weight: (s, t) => (onFloor(s) ? 0.6 + (t.calm ? 0 : 0.5) : 0), plan: (s, t) => [stay('flop', 2.5), stay('roll', 2.5), stay('belly', t.dice.between(4, 9)), stay('flop', 4)] },
   { name: 'enjoy', weight: (s) => (s.props.some((p) => Object.hasOwn(TOPS, p.kind)) ? 3 : 0), plan: (s, t) => { const things = s.props.filter((p) => Object.hasOwn(TOPS, p.kind) && canReach(s, p, t)); return things.length ? enjoyPlan(s, t.dice.pick(things), t) : [stay('sit', 2)]; } },
+  { name: 'course', loud: true, weight: (s) => (s.needs.energy > 0.4 && s.props.filter((p) => COURSE.includes(p.kind)).length >= 4 ? 1.2 : 0), plan: (s) => coursePlan(s) },
   { name: 'zoomies', loud: true, weight: (s) => (s.needs.energy > 0.45 ? 0.35 : 0), plan: (s, t) => zoomies(s, t, 3 + Math.floor(t.dice.between(0, 3))) },
   { name: 'tail', loud: true, weight: (s) => (onFloor(s) ? 0.3 : 0), plan: () => [{ do: 'spin', secs: 2.6 }, effect('bit', { kind: 'puzzled' }), stay('sit', 3)] },
   { name: 'sneeze', weight: () => 0.2, plan: () => [stay('sneeze', 0.72), effect('say', { sound: 'sneeze' }), stay('sneeze', 0.5), stay('shake', 0.9), stay('sit', 2)] },
@@ -66,7 +67,7 @@ function climbUp(state, tools) {
   return [...routeTo(state, tools, ledge.id, dice.between(ledge.x0 + 24 * size, ledge.x1 - 24 * size)), ...up];
 }
 
-const canReach = (state, prop, { surfaces }) => prop.on !== null && !prop.hidden && surfaceUnder(surfaces, prop.on, prop.x) !== undefined;
+const canReach = (state, prop, { surfaces }) => (isFixed(prop.kind) ? surfaces.some((s) => s.thing === prop.id) : prop.on !== null && !prop.hidden && surfaceUnder(surfaces, prop.on, prop.x) !== undefined);
 const wants = (state, prop, tools) => canReach(state, prop, tools) && state.clock > (prop.refused ?? 0);
 /** Her towel, else her cushion or tree, when she can get there. */
 export const bedOf = (state, tools) => ['towel', 'cushion', 'tree'].map((kind) => state.props.find((p) => p.kind === kind && canReach(state, p, tools))).find(Boolean);
@@ -77,13 +78,15 @@ export function nextIdea(state, tools) {
   const calm = world.away < 4 && state.cursor.still > 6; // somebody is typing, so do not distract
   const seen = { ...tools, calm };
   const treat = state.props.find((p) => p.kind === 'churu');
-  if (treat) return { name: 'treat', plan: lickPlan(state, treat, tools) };
-  const arriving = state.props.find((p) => p.on === null && (FOOD[p.kind] || ['box', 'towel', 'catnip'].includes(p.kind)));
+  if (treat && (treat.held || canReach(state, treat, tools))) return { name: 'treat', plan: lickPlan(state, treat, tools) };
+  const arriving = state.props.find((p) => p.on === null && (FOOD[p.kind] || (p.kind === 'churu' && !p.held) || p.fresh || ['box', 'catnip'].includes(p.kind)));
   if (arriving) return { name: 'wait', plan: [stay('beg', 0.3, { face: arriving.id })] };
   const food = state.props.find((p) => FOOD[p.kind] && p.left > 0 && wants(state, p, tools));
   if (food) return { name: 'eat', plan: eatPlan(state, food, tools) };
   const catnip = state.props.find((p) => p.kind === 'catnip' && wants(state, p, tools));
   if (catnip) return { name: 'catnip', plan: catnipPlan(state, catnip, tools) };
+  const news = state.props.findLast((p) => p.fresh && canReach(state, p, tools));
+  if (news) return { name: news.kind === 'towel' ? 'towel' : 'new', plan: [effect('known'), ...(news.kind === 'towel' ? bedPlan(state, news, tools, dice.between(90, 300)) : enjoyPlan(state, news, tools))] };
   if (mayMeow(state, tools) && !calm) return { name: 'meow', plan: [effect('meow'), stay('meow', 0.9), stay('sit', 2)] };
   if (state.clock > state.nextGift && world.away < 60) return { name: 'gift', plan: giftPlan(state, dice.pick(['note', 'note', 'rose', 'leaf']), tools) };
   const prey = state.props.find((p) => PREY.includes(p.kind) && !p.hidden && dice.chance(p.interest * (state.needs.energy > 0.15 ? 0.95 : 0.2)));

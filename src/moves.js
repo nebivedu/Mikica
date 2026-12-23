@@ -175,7 +175,7 @@ export const MOVES = {
     const target = surfaceUnder(tools.surfaces, to, goal) ?? tools.surfaces.find((s) => s.id === to);
     if (!target || goal === undefined) return [state, true];
     const size = sizeOf(state), edge = Math.min(MARGIN * size, (target.x1 - target.x0) / 2);
-    const x = clamp(goal, target.x0 + edge, target.x1 - edge);
+    const x = clamp(clamp(goal, target.x0 + edge, target.x1 - edge), MARGIN * size, tools.world.w - MARGIN * size); // in the air she cannot get closer to the side of the screen
     if (state.cat.on !== null && state.stepT < GATHER_TIME) return [setMotion(Math.abs(x - state.cat.x) > 6 * size ? faceTo(state, x) : state, 'gather'), false];
     const grab = step.grab && state.cat.y - target.y > (HANG_DROP + 6) * size;
     const speed = grab ? launch(state.cat, x, target.y + HANG_DROP * size, 1, size) : launch(state.cat, x, target.y, step.rise ?? 16, size);

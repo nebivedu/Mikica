@@ -68,6 +68,7 @@ function sound(name, volume, loop = false) {
   if (!audio || !buffers.has(name)) return null;
   const source = audio.createBufferSource(), gain = audio.createGain();
   source.buffer = buffers.get(name); source.loop = loop; gain.gain.value = volume;
+  if (!loop) source.playbackRate.value = 0.95 + 0.1 * Math.random(); // never twice exactly the same
   source.connect(gain).connect(audio.destination); source.start();
   return source;
 }
@@ -95,8 +96,8 @@ function tick() {
   draw(hidden ? [] : frame.sprites);
   showCard(hidden ? null : frame.card);
   frame.sounds.forEach(({ name, volume }) => sound(name, volume));
-  if (frame.purring && !purr) purr = sound('purr', 0.35, true);
-  if (!frame.purring && purr) { purr.stop(); purr = null; }
+  if (frame.purr && !purr) purr = sound('purr', frame.purr, true);
+  if (!frame.purr && purr) { purr.stop(); purr = null; }
   document.documentElement.classList.toggle('stolen', frame.cursor !== null);
   pointer.toggleAttribute('hidden', frame.cursor === null);
   if (frame.cursor) pointer.style.transform = `translate(${frame.cursor.x}px,${frame.cursor.y}px)`;

@@ -3,6 +3,7 @@ import { HOUR, need } from './state.js';
 const LASTS = { food: 7 * HOUR, energy: 3.5 * HOUR, fun: 2.5 * HOUR, love: 10 * HOUR }; // from full to empty
 const FULL_SLEEP = 0.5 * HOUR;
 export const HUNGRY = 0.35, FULL = 0.94, TIRED = 0.25;
+export const ENOUGH_MEALS = 3, DIGESTING = 240; // that many meals within so many seconds are enough for a full cat
 const FLOORS = { food: 0.05, fun: 0.05, love: 0.3 }; // she may sulk, but nothing bad ever happens to her
 
 export const isNight = (hour) => hour >= 22.5 || hour < 7;

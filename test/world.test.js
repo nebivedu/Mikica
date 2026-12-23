@@ -26,9 +26,9 @@ test('broken input from the host becomes a usable world', () => {
 
 test('saving and loading keeps needs and settings; time away makes her hungry but never starving', () => {
   const state = createState({ world: readWorld({}), now: 1000 });
-  const saved = writeSaved({ ...state, needs: { food: 0.9, energy: 0.2, fun: 0.5, love: 1 }, settings: { size: 'large', voice: 'quiet', lang: 'sl', grab: false } }, 1000);
+  const saved = writeSaved({ ...state, needs: { food: 0.9, energy: 0.2, fun: 0.5, love: 1 }, settings: { size: 'large', voice: 'quiet', lang: 'sl', fx: 'soft', mute: true, grab: false } }, 1000);
   const soon = readSaved(saved, 1000);
-  assert.deepEqual([soon.needs.food, soon.settings], [0.9, { size: 'large', voice: 'quiet', lang: 'sl', grab: false }]);
+  assert.deepEqual([soon.needs.food, soon.settings], [0.9, { size: 'large', voice: 'quiet', lang: 'sl', fx: 'soft', mute: true, grab: false }]);
   const later = readSaved(saved, 1000 + 30 * 24 * 3600);
   assert.equal(later.needs.food, 0.25);
   assert.equal(later.needs.energy, 1);

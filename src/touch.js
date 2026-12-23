@@ -1,7 +1,7 @@
 import { clamp } from './raster.js';
-import { ALL, lasts, MOST, offers, TOPS } from './catalog.js';
-import { addProp, bodyPoint, dropProp, need, play, propOf, setMotion, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
-import { bedPlan, effect, FOOD, giftPlan, greetPlan, HELD, napPlan, stay, walkTo, zoomies } from './plans.js';
+import { ALL, COURSE, IN_AIR, isFixed, lasts, MOST, offers, TOPS } from './catalog.js';
+import { addBit, addProp, bodyPoint, dropProp, LOUDNESS, need, play, propOf, setMotion, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
+import { bedPlan, coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, napPlan, stay, stayIn, walkTo, zoomies } from './plans.js';
 import { bedOf } from './ideas.js';
 import { hearts, interrupt } from './acts.js';
 import { MOUSE_FUEL } from './props.js';
@@ -12,8 +12,8 @@ const LIFT = 32;             // dots a lying cat has to be pulled up before she 
 const FASTEST = 1500;        // throwing speed limit
 const SNAP = 14;             // dots below an edge that still count as put down on it
 const BUSY = new Set(['held', 'fall', 'eat', 'treat', 'gift', 'pet', 'rub', 'crazy']);
-const PURR_AS = { sleep: 'purrSleep', purrSleep: 'purrSleep', loaf: 'purrLoaf', perch: 'purrLoaf', flop: 'purrFlop', sploot: 'purrFlop', belly: 'purrFlop', box: 'purrBox', duck: 'purrBox' };
-const AFTER_PURR = new Set(['sleep', 'love', 'sit', 'box', 'duck']); // petted again in one of these, she starts purring again
+const PURR_AS = { sleep: 'purrSleep', purrSleep: 'purrSleep', loaf: 'purrLoaf', perch: 'purrLoaf', flop: 'purrFlop', sploot: 'purrFlop', belly: 'purrFlop', box: 'purrBox', duck: 'purrBox', den: 'purrDen' };
+const AFTER_PURR = new Set(['sleep', 'love', 'sit', 'box', 'duck', 'den']); // petted again in one of these, she starts purring again
 const LYING = new Set(['sleep', 'loaf', 'perch', 'flop', 'sploot', 'belly', 'bellyRub', 'roll', 'purrSleep', 'purrLoaf', 'purrFlop']);
 const isLying = (state) => LYING.has(state.cat.motion) && state.cat.on !== null;
 
@@ -26,7 +26,9 @@ export function trackCursor(state, { world, dt }) {
     x, y, moved: far, still: far > 1.5 ? 0 : before.still + dt,
     vx: before.vx + ((x - before.x) / step - before.vx) * f, vy: before.vy + ((y - before.y) / step - before.vy) * f,
   };
-  const seen = { ...state, cursor, tugged: state.stolen ? state.tugged + world.tug : 0 }, { grip } = state;
+  const clicked = world.pressed && !state.pressed, forgotten = !world.pressed && state.props.some((prop) => prop.held === 'drag' && prop.t > 0.3);
+  const after = clicked ? letHeldGo(state, 'click') : forgotten ? letHeldGo(state, 'drag') : state;
+  const seen = { ...after, cursor, pressed: world.pressed, tugged: state.stolen ? state.tugged + world.tug : 0 }, { grip } = state;
   if (!grip || grip.moved || Math.hypot(x - grip.x, y - grip.y) < DRAG) return seen;
   if (grip.what === 'cat' && (grip.rub || isLying(state))) {
     const up = grip.y - y;
@@ -35,6 +37,13 @@ export function trackCursor(state, { world, dt }) {
   const prop = propOf(state, grip.what);
   const held = { ...seen, grip: { ...grip, rub: false, moved: true, ...(prop && grip.dx === undefined ? { dx: prop.x - grip.x, dy: prop.y - grip.y } : {}) } };
   return grip.what === 'cat' ? play(interrupt(held, 'held', []), 'mrrp', 0.6) : held;
+}
+
+/** What hangs on the cursor falls from it: after a drag when the button comes up, after a click with the next click. */
+function letHeldGo(state, how) {
+  const { cursor } = state, gently = (v) => clamp(v * 0.4, -400, 400);
+  return state.props.filter((prop) => prop.held === how).reduce((next, { id, kind }) => (kind === 'laser' ? dropProp(next, id)
+    : setProp(next, id, { held: null, on: null, t: 0, interest: 1, vx: gently(cursor.vx), vy: gently(cursor.vy) })), state);
 }
 
 function letGo(state, tools) {
@@ -48,6 +57,7 @@ function letGo(state, tools) {
 /** Lets a thing go: it flies as fast as the hand was, or settles on the edge it was put on, even if that was a little too low. */
 function putThing(state, prop, speed, { surfaces }) {
   if (!prop) return state;
+  if (isFixed(prop.kind)) return play(setProp(state, prop.id, { on: IN_AIR, vx: 0, vy: 0 }), 'plop', 0.4);
   const size = sizeOf(state), thrown = lasts(prop.kind) ? 0 : 1; // furniture stays where it is put, toys fly
   const calm = !thrown || Math.hypot(speed.vx, speed.vy) < 420;
   const edge = calm && surfaces.find((s) => s.thing !== prop.id && prop.y > s.y && prop.y - s.y < SNAP * size && prop.x >= s.x0 && prop.x <= s.x1);
@@ -82,7 +92,8 @@ function tapProp(state, prop, { dice }) {
   if (prop.kind === 'rose' || prop.kind === 'leaf') return hearts(dropProp(need(state, { love: 0.03 }), prop.id), dice, 4);
   if (prop.kind === 'yarn') return setProp(state, prop.id, { vx: away * 190 * size, vy: -120 * size, on: null, interest: 1 });
   if (prop.kind === 'mouse') return play(setProp(state, prop.id, { fuel: MOUSE_FUEL, heading: away, interest: 1 }), 'squeak', 0.5);
-  if (lasts(prop.kind)) return setProp(state, prop.id, { vy: -70 * size, on: null }); // a little hop
+  if (isFixed(prop.kind)) return state;
+  if (lasts(prop.kind) || FOOD[prop.kind]) return setProp(state, prop.id, { vy: -70 * size, on: null }); // a little hop
   return state;
 }
 
@@ -93,19 +104,24 @@ export function openNote(state, dice) {
   return hearts(play({ ...state, notesRead: state.notesRead + 1, card: { text, until: state.clock + 14 } }, 'mrrp', 0.5), dice, 2);
 }
 
-/** Being stroked: the cursor moves back and forth over her, or a hand held down rubs her belly while she lies. */
+const STROKE = 26, TOUCH_TIME = 0.14; // dots and seconds of moving over her that count as petting, not as passing by
+
+/** Being stroked: the cursor moves over her, or a hand held down rubs her belly while she lies. */
 export function feelStrokes(state, tools) {
   const { dt, dice } = tools, size = sizeOf(state), { cat, cursor, grip } = state;
   if (state.stolen) return state;
+  if (state.props.some((prop) => prop.held)) return { ...state, stroke: 0, strokedFor: 0 }; // a full hand plays, it does not pet
   if (grip?.rub) return rubBelly(state, tools);
   const over = Math.abs(cursor.x - cat.x - cat.facing * 4 * size) < 32 * size && cursor.y < cat.y && cursor.y > cat.y - 52 * size;
   const stroke = Math.min(400, state.stroke * Math.exp(-1.5 * dt) + (over && !grip ? Math.min(cursor.moved, 90) : 0));
-  const felt = { ...state, stroke };
-  if (stroke < 80 * size || cat.on === null) return felt;
+  const strokedFor = over && !grip ? state.strokedFor + (cursor.moved > 0.4 ? dt : 0) : 0, felt = { ...state, stroke, strokedFor };
+  if (stroke < STROKE * size || strokedFor < TOUCH_TIME || cat.on === null) return felt;
   const again = state.doing === 'pet' && AFTER_PURR.has(cat.motion);
   if (state.doing === 'pet' && !again) return enjoy({ ...felt, petUntil: state.clock + 1.3 }, dt, dice);
   if (BUSY.has(state.doing) && !again) return felt;
   const motion = PURR_AS[cat.motion] ?? 'purrSit';
+  const den = motion === 'purrDen' && propOf(state, cat.inside);
+  if (den) return withCat(interrupt({ ...felt, petUntil: state.clock + 1.3, petted: 0 }, 'pet', [{ do: 'purr', motion }, ...stayIn(state, den)]), { inside: den.id });
   const after = { purrSleep: [stay('sleep', 200)], purrBox: [stay('box', 12)] }[motion] ?? [stay('love', 2.4, { face: 'cursor' }), stay('sit', 3)];
   return interrupt({ ...felt, petUntil: state.clock + 1.3, petted: 0 }, 'pet', [{ do: 'purr', motion }, ...after]);
 }
@@ -141,16 +157,20 @@ function enjoy(state, dt, dice) {
   return loved;
 }
 
-/** Menu choices: feed.*, play.*, place.*, decor.*, ask.*, size.*, voice.*, lang.*, grab, tidy, note. */
+/** Menu choices: feed.*, play.*, place.*, decor.*, ask.*, size.*, voice.*, fx.*, lang.*, mute, grab, tidy, note. */
 function choose(state, id, tools) {
   const { dice } = tools, [group, name] = String(id).split('.');
   const set = (changes) => ({ ...state, settings: { ...state.settings, ...changes } });
+  if (id === 'ask.course') return askCourse(state, tools);
   if (group === 'ask' && offers(group, name)) return state.cat.on === null || state.grip ? state : interrupt(state, name, ASK[name](state, tools));
+  if (group === 'feed' && offers(group, name) && FOOD[name]) return serve(state, name, tools);
   if (offers(group, name)) return offer(noticing(state), name, HELD.includes(name) || name === 'butterfly' ? atCursor(state, tools) : besideHer(state, tools));
   if (id === 'decor.clear') return { ...state, props: state.props.filter((prop) => !lasts(prop.kind)) };
   if (group === 'size' && Object.hasOwn(SIZES, name)) return set({ size: name });
   if (group === 'voice' && Object.hasOwn(VOICES, name)) return { ...set({ voice: name }), nextMeow: state.clock + (VOICES[name]?.[0] ?? 0) };
   if (group === 'lang' && ['en', 'sl'].includes(name)) return set({ lang: name });
+  if (group === 'fx' && Object.hasOwn(LOUDNESS, name)) return set({ fx: name });
+  if (group === 'mute') return set({ mute: !state.settings.mute });
   if (group === 'grab') return set({ grab: !state.settings.grab });
   if (group === 'note') return openNote(state, dice);
   if (group === 'tidy') return { ...state, props: state.props.filter((prop) => lasts(prop.kind)), card: null };
@@ -178,6 +198,29 @@ function besideHer(state, { world, surfaces }) {
   return { x, y: Math.max(world.top + 24, Math.min(cat.y, world.floor) - 110 * size) };
 }
 
+const PORTIONS = 3; // of one food that may stand around
+
+/** Food from the menu: what she has begun or refused is full and fresh again, otherwise there is one more portion. */
+function serve(state, kind, tools) {
+  const size = sizeOf(state), same = state.props.filter((prop) => prop.kind === kind), { dice } = tools;
+  const begun = same.find((prop) => !prop.hidden && (prop.left < 1 || prop.refused)) ?? (same.length >= PORTIONS ? same[0] : null);
+  if (begun) {
+    const full = play(setProp(state, begun.id, { left: 1, t: 0, refused: undefined, interest: 1 }), 'plop', 0.4);
+    return [-9, 0, 9].reduce((next, dx) => addBit(next, 'spark', begun.x + dx * size, begun.y - dice.between(10, 18) * size, { vy: -16 * size, life: 0.7 }), full);
+  }
+  const { x, y } = besideHer(state, tools), aside = same.length * 30 * size * (x > state.cat.x ? 1 : -1), { w } = tools.world;
+  const free = x + aside > 20 * size && x + aside < w - 20 * size ? x + aside : x - aside;
+  return play(addProp(state.doing === 'eat' ? state : noticing(state), kind, free, y), 'chirp', 0.4); // who is eating may go on
+}
+
+/** Runs over everything that stands around. When there is nothing yet, a first course appears. */
+function askCourse(state, tools) {
+  if (state.cat.on === null || state.grip) return state;
+  const some = state.props.some((prop) => COURSE.includes(prop.kind) && offers('place', prop.kind)), size = sizeOf(state), { world } = tools;
+  const ready = some ? state : FIRST_COURSE.reduce((next, [kind, across, up]) => addProp(next, kind, across * world.w, world.floor - up * size, isFixed(kind) ? { on: IN_AIR } : {}), state);
+  return interrupt(ready, 'course', [stay('front', some ? 0.4 : 1.2), ...coursePlan(ready)]);
+}
+
 const MANY = (kind) => Object.hasOwn(TOPS, kind); // these can be had several times
 
 /** One toy of a kind at a time; choosing something held by the cursor again puts it away. */
@@ -185,11 +228,12 @@ function offer(state, kind, { x, y }, taken = false) {
   const same = state.props.filter((prop) => prop.kind === kind);
   if (MANY(kind)) {
     const tooMany = same.length >= MOST ? same[0].id : state.props.filter((prop) => lasts(prop.kind)).length >= ALL ? state.props.find((prop) => lasts(prop.kind)).id : null;
-    return play(addProp(dropProp(state, tooMany), kind, x, y), 'chirp', 0.4);
+    return play(addProp(dropProp(state, tooMany), kind, x, isFixed(kind) ? y + 42 * sizeOf(state) : y, { fresh: true, ...(isFixed(kind) ? { on: IN_AIR } : {}) }), 'chirp', 0.4);
   }
+  if (FOOD[kind]) return play(addProp({ ...state, props: state.props.filter((prop) => prop.kind !== kind || prop.left === 1).filter((prop, _, all) => prop.kind !== kind || all.filter((p) => p.kind === kind).indexOf(prop) < PORTIONS - 1) }, kind, x, y), 'chirp', 0.4);
   const others = { ...state, props: state.props.filter((prop) => prop.kind !== kind && !(HELD.includes(kind) && HELD.includes(prop.kind))) };
-  if (same.length && !taken && (HELD.includes(kind) || kind === 'box' || kind === 'towel')) return others;
-  const extra = kind === 'mouse' ? { fuel: MOUSE_FUEL, heading: x > state.cat.x ? 1 : -1 } : {};
+  if (same.some((prop) => prop.held || kind === 'box' || kind === 'towel') && !taken) return others;
+  const extra = HELD.includes(kind) ? { held: taken ? 'drag' : 'click' } : kind === 'mouse' ? { fuel: MOUSE_FUEL, heading: x > state.cat.x ? 1 : -1 } : kind === 'towel' ? { fresh: true } : {};
   return play(addProp(others, kind, x, y, extra), 'chirp', 0.4);
 }
 
@@ -197,7 +241,8 @@ function offer(state, kind, { x, y }, taken = false) {
 function take(state, { id, x, y }, tools) {
   const [group, name] = String(id).split('.');
   if (group === 'ask' || !offers(group, name)) return state;
-  if (HELD.includes(name) || name === 'butterfly') return choose(state, id, tools);
+  if (name === 'butterfly') return choose(state, id, tools);
+  if (HELD.includes(name)) return offer(noticing(state), name, { x, y }, true);
   const given = offer(noticing(state), name, { x, y }, true), dy = 8 * sizeOf(state);
   return { ...given, grip: { what: given.props.at(-1).id, x, y, dx: 0, dy, moved: true } };
 }
@@ -215,11 +260,13 @@ const ASK = {
   gift: (state, tools) => giftPlan(state, tools.dice.pick(['note', 'note', 'rose']), tools),
 };
 
-export function handle(state, event, tools) {
+export function handle(before, event, tools) {
+  const state = event.type === 'down' ? letHeldGo(before, 'click') : before; // also when the button was up again before the next picture
   if (event.type === 'choose') return choose(state, event.id, tools);
   if (event.type === 'take') return take(state, event, tools);
   if (event.type === 'down' && state.stolen) return { ...state, stolen: null, plan: state.plan.slice(1), stepT: 0, memo: null }; // a click gets the cursor back
   if (event.type === 'down') return state.card && !event.target ? { ...state, card: null } : { ...state, grip: event.target ? { what: event.target, x: event.x, y: event.y, moved: false } : null };
+  if (event.type === 'up' && state.props.some((prop) => prop.held === 'drag')) return letHeldGo({ ...state, grip: null }, 'drag');
   if (event.type !== 'up' || !state.grip) return state;
   if (state.grip.moved) return letGo(state, tools);
   const { what, rub } = state.grip, free = { ...state, grip: null }, prop = propOf(state, what);

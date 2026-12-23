@@ -1,4 +1,5 @@
 import { BOWL_FRAMES, books, cushion, fishbowl, parcel, tree } from './decor.js';
+import { COURSE_ART } from './course.js';
 import { createCanvas, drawTube, LIGHT, outline, pack, rampOf, shadeIndex } from './raster.js';
 
 const C = {
@@ -7,7 +8,7 @@ const C = {
   r: pack(226, 74, 92), R: pack(170, 40, 66), p: pack(255, 138, 168), P: pack(255, 196, 212),
   o: pack(240, 148, 60), O: pack(196, 104, 36), y: pack(255, 214, 84), Y: pack(255, 240, 160),
   n: pack(158, 100, 56), N: pack(112, 68, 38), t: pack(214, 168, 112), T: pack(186, 138, 84), s: pack(236, 200, 148),
-  u: pack(228, 140, 98), q: pack(198, 102, 64), Q: pack(152, 72, 46), e: pack(92, 158, 84), E: pack(56, 112, 58), c: pack(150, 220, 246), v: pack(176, 130, 220), V: pack(126, 84, 176),
+  u: pack(228, 140, 98), q: pack(198, 102, 64), Q: pack(152, 72, 46), e: pack(92, 158, 84), E: pack(56, 112, 58), c: pack(150, 220, 246), m: pack(221, 196, 208), v: pack(176, 130, 220), V: pack(126, 84, 176),
 };
 
 /** Turns rows of letters into a dot image {w, h, dots}; a point is transparent. */
@@ -359,7 +360,47 @@ export const ART = Object.freeze({
     ......kqqqqqqQk........
     ......kQQQQQQQk........
     .......kkkkkkk.........`),
-  parcel, books, cushion, tree,
+  parcel, books, cushion, tree, ...COURSE_ART,
+  heartFull: art(`
+    .kk.kk.
+    kprkrrk
+    kPrrrrk
+    krrrrRk
+    .krrRk.
+    ..kRk..
+    ...k...`),
+  heartHalf: art(`
+    .kk.kk.
+    kprkmmk
+    kPrrmmk
+    krrrmmk
+    .krrmk.
+    ..kRk..
+    ...k...`),
+  heartEmpty: art(`
+    .kk.kk.
+    kmmkmmk
+    kmmmmmk
+    kmmmmmk
+    .kmmmk.
+    ..kmk..
+    ...k...`),
+  soundOn: art(`
+    ....k...k.
+    ...kk.k..k
+    kkkkk..k.k
+    kkkkk..k.k
+    kkkkk..k.k
+    ...kk.k..k
+    ....k...k.`),
+  soundOff: art(`
+    ....k.....
+    ...kk.r..r
+    kkkkk..rr.
+    kkkkk..rr.
+    kkkkk..rr.
+    ...kk.r..r
+    ....k.....`),
   ...Object.fromEntries(Array.from({ length: BOWL_FRAMES }, (_, n) => [`fishbowl${n}`, fishbowl(n)])),
   towelBack: towel(false),
   towelFront: towel(true),

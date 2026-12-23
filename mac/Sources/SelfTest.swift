@@ -17,7 +17,7 @@ enum SelfTest {
             check("Mikica starts", false)
             return 1
         }
-        let picks = ["feed.fish", "place.tree", "play.yarn", "play.box", "decor.fishbowl", "play.feather", "play.catnip", "feed.churu", "ask.gift", "play.butterfly", "note"]
+        let picks = ["feed.fish", "ask.course", "place.house", "play.yarn", "play.box", "decor.fishbowl", "play.feather", "play.catnip", "feed.churu", "ask.gift", "play.butterfly", "note"]
         var arts = Set<String>(), missing = 0, times: [Double] = []
         for n in 0..<6000 {
             if n % 600 == 300 { engine.choose(picks[(n / 600) % picks.count]) }

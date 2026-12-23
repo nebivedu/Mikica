@@ -1,16 +1,16 @@
 import { pack } from './raster.js';
 
-const EDGE = pack(52, 34, 40);
-const shade = ([r, g, b], by) => pack(...[r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v * by)))));
+export const EDGE = pack(52, 34, 40);
+export const shade = ([r, g, b], by) => pack(...[r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v * by)))));
 
 /** A picture painted dot by dot: paint(x, y) gives a color or 0. */
-function painted(w, h, paint) {
+export function painted(w, h, paint) {
   const dots = new Uint32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dots[y * w + x] = paint(x, y);
   return { w, h, dots };
 }
 /** A plank with a dark outline; inside gives its color. */
-const plank = (x, y, [x0, y0, w, h], inside) => {
+export const plank = (x, y, [x0, y0, w, h], inside) => {
   if (x < x0 || y < y0 || x >= x0 + w || y >= y0 + h) return 0;
   const border = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1;
   return border ? EDGE : inside(x - x0, y - y0);
@@ -44,8 +44,8 @@ export const cushion = painted(46, 11, (x, y) => {
 });
 
 const TREE = [176, 140, 160], ROPE = [214, 184, 132];
-const pad = (u, v) => shade(TREE, v <= 1 ? 1.22 : 0.96);
-const rope = (u, v) => shade(ROPE, (v + (u > 3 ? 1 : 0)) % 3 === 0 ? 0.74 : u < 2 ? 1.08 : 0.96);
+export const pad = (u, v) => shade(TREE, v <= 1 ? 1.22 : 0.96);
+export const rope = (u, v) => shade(ROPE, (v + (u > 3 ? 1 : 0)) % 3 === 0 ? 0.74 : u < 2 ? 1.08 : 0.96);
 /** Two platforms on posts wound with rope, and a ball on a string. */
 export const tree = painted(56, 60, (x, y) => {
   const ball = Math.hypot(x - 6, y - 43);

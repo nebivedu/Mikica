@@ -77,7 +77,7 @@ test('a box that was moved once does not keep the pictures coming', () => {
 
 test('churu right above her head is eaten too', () => {
   for (const off of [-4, 0, 4]) {
-    const treat = addProp({ ...placed(), needs: { food: 0.3, energy: 0.8, fun: 0.5, love: 0.5 } }, 'churu', 700 + off, 750);
+    const treat = addProp({ ...placed(), needs: { food: 0.3, energy: 0.8, fun: 0.5, love: 0.5 } }, 'churu', 700 + off, 750, { held: 'click' });
     const later = live(treat, 25, { world: desk({ cursor: { x: 700 + off, y: 750 }, away: 0 }) });
     assert.ok(!later.props.some((prop) => prop.kind === 'churu' && prop.left > 0.2), `${off}: ${later.props[0]?.left} left`);
   }

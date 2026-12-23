@@ -30,11 +30,11 @@ export function bundle(entry) {
   return `(function () {\n'use strict';\n${body}\nglobalThis.Mikica = { create };\n})();\n`;
 }
 
-/** One page that needs nothing else, with the engine, the sounds and the pretend desktop inside. */
-function previewPage(script, sounds) {
-  const read = (name) => fs.readFileSync(path.join(root, 'preview', name), 'utf8');
+/** One page that needs nothing else, with the engine, the sounds and the given scripts of a folder inside. */
+function pageOf(folder, scripts, script, sounds) {
+  const read = (name) => fs.readFileSync(path.join(root, folder, name), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '');
   const data = Object.fromEntries(Object.entries(sounds).map(([name, wav]) => [name, wav.toString('base64')]));
-  const page = `(function () {\n'use strict';\nconst SOUNDS = ${JSON.stringify(data)};\n${read('panel.js')}\n${read('page.js')}})();`;
+  const page = `(function () {\n'use strict';\nconst SOUNDS = ${JSON.stringify(data)};\n${scripts.map(read).join('\n')}})();`;
   return read('template.html').replace('/*STYLE*/', () => read('page.css')).replace('/*MIKICA*/', () => script).replace('/*PAGE*/', () => page);
 }
 
@@ -47,8 +47,9 @@ function main() {
   for (const [name, wav] of Object.entries(sounds)) fs.writeFileSync(path.join(dist, 'sounds', `${name}.wav`), wav);
   fs.mkdirSync(path.join(dist, 'Mikica.iconset'), { recursive: true });
   for (const [name, png] of Object.entries(buildIcons())) fs.writeFileSync(path.join(dist, 'Mikica.iconset', name), png);
-  const html = previewPage(script, sounds);
+  const html = pageOf('preview', ['panel.js', 'page.js'], script, sounds);
   fs.writeFileSync(path.join(dist, 'Mikica preview.html'), html);
+  fs.writeFileSync(path.join(dist, 'Mikica clips.html'), pageOf('demo', ['scenes.js', 'stage.js', 'page.js'], script, sounds));
   process.stdout.write(`mikica.js ${(script.length / 1024).toFixed(0)} KB, preview ${(html.length / 1024).toFixed(0)} KB, ${Object.keys(sounds).length} sounds\n`);
 }
 

@@ -59,7 +59,7 @@ function glance(clock) {
 /** What her eyes follow: toys and food first, then a cursor that is near or moving. */
 function lookAt(state, { dt }) {
   const size = sizeOf(state), head = headAtPoint(state), { cat, cursor, clock } = state;
-  const lure = state.stolen ?? state.props.find((prop) => ['butterfly', 'laser', 'feather', 'churu', 'mouse', 'yarn'].includes(prop.kind) && (prop.kind !== 'yarn' || Math.abs(prop.vx) > 8));
+  const lure = state.stolen ?? state.props.find((prop) => ['butterfly', 'laser', 'feather', 'churu', 'mouse', 'yarn'].includes(prop.kind) && (prop.kind !== 'yarn' || Math.abs(prop.vx) > 8) && (!['feather', 'churu'].includes(prop.kind) || prop.held || prop.on === null));
   const near = Math.hypot(cursor.x - head.x, cursor.y - head.y) / size;
   const target = lure ?? (near < 210 || (cursor.still < 1.5 && near < 420) ? cursor : null);
   const aim = target ? {

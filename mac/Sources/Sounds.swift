@@ -59,14 +59,15 @@ final class Sounds {
         player.play()
     }
 
-    func set(purring wanted: Bool) {
+    func set(purr volume: Float) {
+        let wanted = volume > 0
         guard wanted != purring, let purr else { return }
         purring = wanted
         if wanted {
             purr.volume = 0
             purr.play()
         }
-        purr.setVolume(wanted ? 0.35 : 0, fadeDuration: 0.5)
+        purr.setVolume(volume, fadeDuration: 0.5)
         guard !wanted else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             guard let self, !self.purring else { return }

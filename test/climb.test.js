@@ -128,12 +128,12 @@ test('her things are saved and stand there again after a restart', () => {
   assert.ok(broken.props[0].x <= 1440 && broken.props[0].y > 0);
 });
 
-test('no more than four of a thing, and tidying leaves her place alone', () => {
+test('no more than six of a thing, and tidying leaves her place alone', () => {
   let now = placed();
-  for (let n = 0; n < 6; n++) now = live(now, 0.2, { events: choose('decor.parcel') });
-  assert.equal(now.props.length, 4);
+  for (let n = 0; n < 8; n++) now = live(now, 0.2, { events: choose('decor.parcel') });
+  assert.equal(now.props.length, 6);
   const mixed = live(now, 0.2, { events: choose('play.yarn') });
-  assert.equal(live(mixed, 0.1, { events: choose('tidy') }).props.length, 4);
+  assert.equal(live(mixed, 0.1, { events: choose('tidy') }).props.length, 6);
   assert.equal(live(mixed, 0.1, { events: choose('decor.clear') }).props.filter((p) => p.kind === 'parcel').length, 0);
 });
 

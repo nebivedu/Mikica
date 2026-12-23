@@ -57,8 +57,8 @@ for (const kind of ['fish', 'chicken', 'shrimp', 'kibble', 'water']) {
   });
 }
 
-test('when full she sniffs, refuses and leaves the food', () => {
-  const full = { ...settled(), needs: { food: 1, energy: 0.8, fun: 0.5, love: 0.5 } };
+test('when she has had enough she sniffs, refuses and leaves the food', () => {
+  const now = settled(), full = { ...now, meals: [now.clock, now.clock, now.clock], needs: { food: 1, energy: 0.8, fun: 0.5, love: 0.5 } };
   const refused = ask(full, 'feed.fish', 40, { until: (s) => s.props.some((p) => p.refused) });
   assert.equal(refused.props.find((p) => p.kind === 'fish').left, 1);
 });

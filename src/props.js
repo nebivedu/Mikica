@@ -1,24 +1,26 @@
 import { clamp } from './raster.js';
-import { lasts } from './catalog.js';
+import { IN_AIR, isFixed, lasts } from './catalog.js';
 import { GRAVITY } from './moves.js';
 import { FLOOR } from './world.js';
 import { addBit, dropProp, play, setProp, sizeOf } from './state.js';
-import { FOOD, HELD } from './plans.js';
+import { FOOD } from './plans.js';
 import { byDepth, ownerOf, topsOf } from './things.js';
 
-const LIFE = { laser: 60, feather: 60, churu: 60, butterfly: 80, shards: 6, note: 1800, rose: 1800, leaf: 900, cup: 60 };
+const IN_HAND = 60;
+const LIFE = { butterfly: 80, shards: 6, note: 1800, rose: 1800, leaf: 900, cup: 60 };
 const DEFAULT_LIFE = 1200;
 const RADIUS = { yarn: 8 };
 export const MOUSE_FUEL = 22; // seconds a wound-up toy mouse runs
 export const isEmptyBowl = (prop) => FOOD[prop.kind]?.bowl && prop.left <= 0;
 
-const lifeOf = (prop) => (lasts(prop.kind) ? Infinity : prop.left <= 0 && FOOD[prop.kind] ? prop.emptied + 5 : LIFE[prop.kind] ?? DEFAULT_LIFE);
+const lifeOf = (prop) => (lasts(prop.kind) ? Infinity : prop.held ? IN_HAND : prop.left <= 0 && FOOD[prop.kind] ? prop.emptied + 5 : LIFE[prop.kind] ?? DEFAULT_LIFE);
 
 /** Moves one prop; returns only what changed. others are all the other props, those below it already moved. */
 function movedProp(state, prop, others, tools) {
-  if (HELD.includes(prop.kind)) return followCursor(state, prop, tools);
+  if (prop.held) return followCursor(state, prop, tools);
   const { grip } = state;
   if (grip?.what === prop.id && grip.moved) return { x: state.cursor.x + (grip.dx ?? 0), y: state.cursor.y + (grip.dy ?? 0), on: null, vx: 0, vy: 0, hidden: false };
+  if (isFixed(prop.kind)) return hangUp(state, prop, tools);
   if (prop.kind === 'butterfly') return flutter(state, prop, tools);
   if (prop.on === null) return fall(state, prop, others, tools);
   const base = supportOf(state, prop, others, tools), x = prop.x + (base ? base.left - (prop.ledgeLeft ?? base.left) : 0);
@@ -36,6 +38,12 @@ function supportOf(state, prop, others, { base, ledges }) {
   if (window) return { ...window, hidden: !base.some((s) => s.id === prop.on && prop.x >= s.x0 - 1 && prop.x <= s.x1 + 1) };
   const owner = others.find(({ id }) => id === ownerOf(prop.on)), top = owner && topsOf(owner, sizeOf(state)).find((s) => s.id === prop.on);
   return top && { ...top, hidden: owner.hidden };
+}
+
+/** Fixed to the wall, but never outside the screen, also when that gets smaller. */
+function hangUp(state, prop, { world }) {
+  const edge = 20 * sizeOf(state);
+  return { x: clamp(prop.x, edge, world.w - edge), y: clamp(prop.y, world.top + edge, world.floor), on: IN_AIR, vx: 0, vy: 0, hidden: false };
 }
 
 function followCursor(state, prop, { dt }) {
@@ -99,7 +107,7 @@ function flutter(state, prop, { dt, base, world, dice }) {
 
 function afterLanding(state, prop) {
   if (prop.kind === 'cup') return play(setProp(state, prop.id, { kind: 'shards', t: 0, landed: false }), 'crash', 0.6);
-  const loud = { box: 0.5, parcel: 0.5, books: 0.45, tree: 0.5, yarn: 0.15, towel: 0.1, cushion: 0.12 }[prop.kind] ?? 0.25;
+  const loud = { box: 0.5, parcel: 0.5, books: 0.45, tree: 0.5, tower: 0.6, house: 0.5, steps: 0.5, yarn: 0.15, towel: 0.1, cushion: 0.12 }[prop.kind] ?? 0.25;
   return play(setProp(state, prop.id, { landed: false }), 'plop', loud);
 }
 

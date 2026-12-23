@@ -33,23 +33,27 @@ jobs:
         run: |
           mkdir -p shots
           echo "Something to sit on" > "$RUNNER_TEMP/note.txt" && open -a TextEdit "$RUNNER_TEMP/note.txt" || true
-          open -n dist/Mikica.app --args --do app.panel,app.close,decor.parcel,place.towel,play.catnip
+          open -n dist/Mikica.app --args --do app.panel,app.close,place.towel,ask.course,ask.course,ask.course
           sleep 4
           pid=$(pgrep -x Mikica)
           seconds() { ps -o cputime= -p "$pid" | awk -F'[:.]' '{ print $1 * 60 + $2 + $3 / 100 }'; }
           share() { echo "$1: $(echo "($3 - $2) * 100 / 30" | bc -l | cut -c1-5) % of one core, $(( $(ps -o rss= -p "$pid") / 1024 )) MB" | tee -a shots/load.txt; }
           for n in $(seq 10 25); do screencapture -x "shots/$n.png" || true; sleep 3; done
-          before=$(seconds); sleep 30; share "Running wild on catnip" "$before" "$(seconds)"
-          for n in $(seq 26 30); do screencapture -x "shots/$n.png" || true; sleep 2; done
+          before=$(seconds); sleep 30; share "Running the course" "$before" "$(seconds)"
           kill "$pid"; sleep 1
+          osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); $.CGWarpMouseCursorPosition($.CGPointMake(700, 600))' || true
+          open -n dist/Mikica.app --args --do play.catnip
+          sleep 25
+          for n in $(seq 26 55); do screencapture -C -x "shots/$n.png" || true; sleep 1; done
+          kill "$(pgrep -x Mikica)"; sleep 1
           open -n dist/Mikica.app --args --do ask.sleep
           sleep 25; pid=$(pgrep -x Mikica)
           before=$(seconds); sleep 30; share "Asleep" "$before" "$(seconds)"
-          screencapture -x shots/31.png || true
+          screencapture -x shots/56.png || true
           cat "$HOME/Library/Application Support/Mikica/mikica.log" | tee shots/log.txt
           if grep -qi "error" shots/log.txt; then echo "Errors in the log"; exit 1; fi
           grep -q "visible: true" shots/log.txt || { echo "She thinks nobody can see her"; exit 1; }
-          grep "cursor" shots/log.txt || echo "She never caught the cursor"
+          grep "caught the cursor" shots/log.txt || echo "She never caught the cursor"
           kill "$pid"
       - uses: actions/upload-artifact@v7
         if: always()

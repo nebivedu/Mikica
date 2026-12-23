@@ -1,12 +1,20 @@
 import { nextDelay, step } from './game.js';
 import { createScene } from './scene.js';
-import { createState, writeSaved } from './state.js';
+import { createState, LOUDNESS, writeSaved } from './state.js';
 import { headAtPoint } from './touch.js';
 import { menuOf, panelOf } from './menu.js';
 import { NOTES } from './words.js';
 import { FLOOR, readWorld } from './world.js';
+import { IN_AIR } from './catalog.js';
 
-const LOUDNESS = { off: 0, quiet: 0.45, normal: 0.7, chatty: 0.8 };
+const VOICE = /^(meow|chirp|mrrp)/, VOICE_LOUD = 0.75, PURR_LOUD = 0.4;
+const VARIANTS = { munch: 3, crunch: 3, lap: 3, claw: 2, chirp: 2, mrrp: 2 }; // recorded several times, so that it never sounds like a loop
+
+/** How loud she may be now: her voice and all other sounds have settings of their own. */
+function loudness({ settings }) {
+  const voice = settings.mute || settings.voice === 'off' ? 0 : VOICE_LOUD, other = settings.mute ? 0 : LOUDNESS[settings.fx];
+  return { of: (name) => (VOICE.test(name) ? voice : other), purr: other * PURR_LOUD };
+}
 
 /** Notes somebody wrote, one per entry; empty lines and lines starting with # do not count. */
 function readNotes(notes) {
@@ -17,7 +25,7 @@ function readNotes(notes) {
 /**
  * The one object a host talks to. The Mac app and the browser preview both use exactly this:
  *   const cat = Mikica.create({ world, saved, now, lang, seed, notes });
- *   const { sprites, sounds, purring, card, delay } = cat.tick(world, dt);
+ *   const { sprites, sounds, purr, card, delay } = cat.tick(world, dt);
  */
 export function create(options = {}) {
   const world = readWorld(options.world);
@@ -26,7 +34,8 @@ export function create(options = {}) {
   const lang = options.saved ? undefined : options.lang === 'sl' ? 'sl' : 'en';
   let state = createState({ seed, saved: options.saved, now: options.now, lang, world });
   let events = [];
-  let own = readNotes(options.notes);
+  let own = readNotes(options.notes), heard = 0;
+  const variant = (name) => (VARIANTS[name] ? `${name}${1 + (heard++ % VARIANTS[name])}` : name);
   const notesNow = () => (own.length ? own : NOTES[state.settings.lang]);
 
   return {
@@ -35,13 +44,13 @@ export function create(options = {}) {
       const waiting = events;
       events = [];
       state = step({ ...state, notes: notesNow() }, readWorld(rawWorld), waiting, time);
-      const loud = LOUDNESS[state.settings.voice], head = headAtPoint(state), sprites = scene.sprites(state);
+      const loud = loudness(state), head = headAtPoint(state), sprites = scene.sprites(state);
       return {
         sprites,
-        sounds: loud ? state.sounds.map(({ name, volume }) => ({ name, volume: volume * loud })) : [],
-        purring: loud > 0 && (state.cat.motion.startsWith('purr') || state.cat.motion === 'bellyRub'),
+        sounds: state.sounds.filter(({ name }) => loud.of(name) > 0).map(({ name, volume }) => ({ name: variant(name), volume: volume * loud.of(name) })),
+        purr: state.cat.motion.startsWith('purr') || state.cat.motion === 'bellyRub' ? loud.purr : 0, // how loud she purrs now
         card: state.card ? { text: state.card.text, x: head.x, y: head.y - 24 * sprites[0].scale } : null,
-        resting: state.cat.on === FLOOR && state.props.every((prop) => prop.on === null || prop.on === FLOOR), // nothing depends on the windows
+        resting: state.cat.on === FLOOR && state.props.every(({ on }) => on === null || on === FLOOR || on === IN_AIR), // nothing depends on the windows
         cursor: state.stolen, // where she holds the cursor, or null
         delay: nextDelay(state),
       };

@@ -1,11 +1,12 @@
 import { clamp } from './raster.js';
-import { IN_AIR, PIECES } from './catalog.js';
+import { highOf, IN_AIR, PIECES } from './catalog.js';
 import { MARGIN } from './moves.js';
 import { FLOOR } from './world.js';
 
 const JUMP = 110;  // dots she jumps up to catch hold of a scratcher
 const JUMP_FROM = 30;  // dots from a scratcher to where she jumps at it
-const ABOVE = 46;  // dots above a scratcher that she still gets onto from its top
+const ABOVE = 22;  // dots above a scratcher that she reaches with her paws from its top
+const IN_SIGHT = 30; // dots from the top of the screen that she climbs at most
 const BESIDE_IT = 20; // dots beside a scratcher that a climbing cat takes up
 
 /** The topmost of the scratchers that hang under each other. */
@@ -16,15 +17,15 @@ function topmost(mat, props, n = 0) {
 
 /** The shelf, bridge or hammock right on top of a scratcher, whatever it hangs on: that way she cannot get past it. */
 function lidOf(top, props, world, size) {
-  const end = top.y - PIECES.scratcher.h * size, box = top.tie?.how === 'side' && world.windows.find(({ id }) => id === top.tie.to);
+  const end = top.y - highOf(top) * size, box = top.tie?.how === 'side' && world.windows.find(({ id }) => id === top.tie.to);
   const over = props.filter((prop) => PIECES[prop.kind]?.level > 0 && !prop.hidden && prop.on === IN_AIR && Math.abs(prop.x - top.x) <= (PIECES[prop.kind].w / 2) * size
-    && prop.y >= end - ABOVE * size && prop.y <= end + 14 * size && !(box && box.y > prop.y)); // above the edge of its window it is not in the way
+    && prop.y >= end - ABOVE * size && prop.y <= end + 14 * size && !(box && box.y > prop.y + 1)); // above the edge of its window it is not in the way
   return over.reduce((low, prop) => (!low || prop.y > low.y ? prop : low), undefined);
 }
 
 /** What she gets onto from the top of a scratcher: the piece right on top of it, else its window, else the next surface above it. */
 function ledgeOver({ top, lid }, over, surfaces, size) {
-  const { tie } = top, end = top.y - PIECES.scratcher.h * size;
+  const { tie } = top, end = top.y - highOf(top) * size;
   const leads = (s) => (lid ? s.thing === lid.id : s.y < top.y - 30 * size && ((tie?.how === 'side' && s.id === tie.to) || (s.y >= end - ABOVE * size && s.y <= end + 14 * size)));
   return surfaces.filter((s) => s.id !== FLOOR && over >= s.x0 && over <= s.x1 && leads(s)).reduce((low, s) => (!low || s.y > low.y ? s : low), undefined);
 }
@@ -38,7 +39,7 @@ function sideOfMat(mat, side, { top, lid }, surfaces, size) {
 
 /** The better side: on the screen, then one that leads somewhere, then one without a window in the way; the outer one of two equal ones. */
 function bestSide(mat, props, surfaces, world, size) {
-  const top = topmost(mat, props), lid = lidOf(top, props, world, size), end = mat.y - PIECES.scratcher.h * size;
+  const top = topmost(mat, props), lid = lidOf(top, props, world, size), end = mat.y - highOf(mat) * size;
   const worth = ({ edge, side, ledge }) => {
     const x = edge + side * BESIDE_IT * size, seen = x > MARGIN * size && x < world.w - MARGIN * size;
     const blocked = mat.tie?.how === 'under' && world.windows.some((box) => x > box.x && x < box.x + box.w && end > box.y && end < box.y + box.h);
@@ -50,10 +51,10 @@ function bestSide(mat, props, surfaces, world, size) {
 
 /** Every scratcher as a way up: its edge, where she stands before it, how high she climbs, and what she gets onto; to is null when there is nothing up there. */
 export function climbsOf(props, surfaces, world, size) {
-  const { w, h } = PIECES.scratcher;
+  const { w } = PIECES.scratcher;
   return props.filter((prop) => prop.kind === 'scratcher' && prop.on === IN_AIR && !prop.hidden).map((mat) => {
-    const { side, edge, over, ledge } = bestSide(mat, props, surfaces, world, size), top = mat.y - h * size;
-    return { id: mat.id, side, edge, over, at: edge + side * JUMP_FROM * size, x: mat.x - (w / 2) * size, w: w * size, top, foot: mat.y, y: ledge?.y ?? top, to: ledge?.id ?? null };
+    const { side, edge, over, ledge } = bestSide(mat, props, surfaces, world, size), top = mat.y - highOf(mat) * size;
+    return { id: mat.id, side, edge, over, at: edge + side * JUMP_FROM * size, x: mat.x - (w / 2) * size, w: w * size, top, foot: mat.y, y: Math.max(ledge?.y ?? top, world.top + IN_SIGHT * size), to: ledge?.id ?? null };
   });
 }
 

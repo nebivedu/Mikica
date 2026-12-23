@@ -17,11 +17,11 @@ export const TOPS = Object.freeze({
   tree: [{ at: -13, w: 28, h: 30 }, { at: 6, w: 34, h: 58 }],
   post: [{ at: 0, w: 24, h: 46 }],
   tower: [{ at: -16, w: 30, h: 30 }, { at: 15, w: 30, h: 58 }, { at: -13, w: 30, h: 86 }, { at: 6, w: 38, h: 114 }],
-  house: [{ at: 0, w: 48, h: 40 }, { at: 9, w: 32, h: 72 }],
+  house: [{ at: 0, w: 58, h: 50 }, { at: 13, w: 32, h: 82 }],
   steps: [{ at: -21, w: 20, h: 13 }, { at: 0, w: 20, h: 26 }, { at: 21, w: 20, h: 39 }],
   shelf: [{ at: 0, w: 54, h: 12 }],
   bridge: [{ at: 0, w: 122, h: 8 }],
-  hammock: [{ at: 0, w: 46, h: 8 }],
+  hammock: [{ at: 0, w: 76, h: 9 }],
   scratcher: [],
   tunnel: [],
   hoop: [],
@@ -35,10 +35,12 @@ export const PIECES = Object.freeze({
   scratcher: { w: 12, h: 84, level: 0 },
   shelf: { w: 56, h: 12, level: 12 },
   bridge: { w: 126, h: 32, level: 8 },
-  hammock: { w: 64, h: 24, level: 20 },
+  hammock: { w: 96, h: 30, level: 26 },
 });
 /** Things that are fixed: they stay in the air where they are put. */
 export const isFixed = (kind) => Object.hasOwn(PIECES, kind);
+/** How high a piece is, in dots: a scratcher on the side of a window is as high as the window. */
+export const highOf = ({ kind, high }) => high ?? PIECES[kind].h;
 export const IN_AIR = 'air';
 /** What she runs over, through and up when she is asked to run the course. */
 export const COURSE = Object.freeze(['steps', 'scratcher', 'shelf', 'bridge', 'hammock', 'tunnel', 'hoop', 'tree', 'tower', 'house', 'post', 'parcel', 'books']);

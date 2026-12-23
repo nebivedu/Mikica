@@ -4,7 +4,7 @@ import { FLOOR, HEAD_ROOM } from './world.js';
 /** What a thing on the screen offers to stand on. Every level of a cat tree has its own name. */
 export const topsOf = (prop, size) => (TOPS[prop.kind] ?? []).map(({ at, w, h }, n) => {
   const middle = prop.x + at * size;
-  return { id: prop.id + '+'.repeat(n), thing: prop.id, x0: middle - (w * size) / 2, x1: middle + (w * size) / 2, y: prop.y - h * size, left: prop.x };
+  return { id: prop.id + '+'.repeat(n), thing: prop.id, x0: middle - (w * size) / 2, x1: middle + (w * size) / 2, y: prop.y - h * size, left: prop.x, right: prop.x };
 });
 export const ownerOf = (id) => String(id).replace(/\++$/, '');
 

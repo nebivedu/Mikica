@@ -1,11 +1,11 @@
 import { clamp } from './raster.js';
-import { ALL, COURSE, IN_AIR, isFixed, lasts, MOST, MOST_PIECES, offers, PIECES, TOPS } from './catalog.js';
+import { ALL, COURSE, highOf, IN_AIR, isFixed, lasts, MOST, MOST_PIECES, offers, PIECES, TOPS } from './catalog.js';
 import { jointFor, jointNear, roomFor } from './joints.js';
 import { addBit, addProp, bodyPoint, dropProp, LOUDNESS, need, play, propOf, setMotion, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
 import { bedPlan, coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, napPlan, stay, stayIn, walkTo, zoomies } from './plans.js';
 import { bedOf } from './ideas.js';
 import { hearts, interrupt } from './acts.js';
-import { MOUSE_FUEL } from './props.js';
+import { letGoAt, MOUSE_FUEL } from './props.js';
 import { surfaceUnder } from './world.js';
 
 const DRAG = 6;              // points the mouse moves before a click becomes a drag
@@ -50,15 +50,15 @@ function letHeldGo(state, how) {
 function letGo(state, tools) {
   const { grip, cursor } = state, free = { ...state, grip: null };
   const speed = { vx: clamp(cursor.vx, -FASTEST, FASTEST), vy: clamp(cursor.vy, -FASTEST, FASTEST) };
-  if (grip.what !== 'cat') return putThing(free, propOf(state, grip.what), speed, tools);
+  if (grip.what !== 'cat') return putThing(free, propOf(state, grip.what), grip, speed, tools);
   const after = tools.dice.pick([[stay('shake', 0.9), stay('groom', 4.4)], [stay('sit', 2, { face: 'cursor' }), effect('meow'), stay('meow', 0.9)], [stay('bow', 2.9)]]);
   return interrupt(withCat(free, { ...speed, on: null, aim: null, motion: 'drop', motionT: 0 }), 'fall', [{ do: 'air' }, stay('land', 0.38), ...after]);
 }
 
 /** Lets a thing go: it flies as fast as the hand was, or settles on the edge it was put on, even if that was a little too low. */
-function putThing(state, prop, speed, { surfaces, world }) {
+function putThing(state, prop, grip, speed, { surfaces, world }) {
   if (!prop) return state;
-  if (isFixed(prop.kind)) return hangPiece(state, prop, jointFor(prop, prop, state.props.filter((other) => other !== prop), world, sizeOf(state)));
+  if (isFixed(prop.kind)) return hangPiece(state, prop, letGoAt(state, prop, grip, state.props.filter((other) => other !== prop), world));
   const size = sizeOf(state), thrown = lasts(prop.kind) ? 0 : 1; // furniture stays where it is put, toys fly
   const calm = !thrown || Math.hypot(speed.vx, speed.vy) < 420;
   const edge = calm && surfaces.find((s) => s.thing !== prop.id && prop.y > s.y && prop.y - s.y < SNAP * size && prop.x >= s.x0 && prop.x <= s.x1);
@@ -68,10 +68,10 @@ function putThing(state, prop, speed, { surfaces, world }) {
 
 /** Hangs a piece up: with a click where it joins something, or just in the air. */
 function hangPiece(state, prop, joint) {
-  const hung = setProp(state, prop.id, { on: IN_AIR, vx: 0, vy: 0, tie: null, ...(joint ?? {}) }), size = sizeOf(state);
+  const hung = setProp(state, prop.id, { on: IN_AIR, vx: 0, vy: 0, tie: null, high: undefined, shown: undefined, ...(joint ?? {}) }), size = sizeOf(state);
   if (!joint?.tie || joint.tie.how === 'face') return play(hung, 'plop', 0.4);
-  const { w, h } = PIECES[prop.kind], side = joint.tie.how === 'side' ? -joint.tie.side : joint.tie.how === 'end' ? -joint.tie.side : 0;
-  const [x, y] = [joint.x + side * (w / 2) * size, joint.y - (side ? Math.min(h, 12) / 2 : h) * size];
+  const { w, level } = PIECES[prop.kind], h = highOf({ kind: prop.kind, high: joint.high }), side = joint.tie.how === 'side' ? -joint.tie.side : joint.tie.how === 'end' ? -joint.tie.side : 0;
+  const [x, y] = [joint.x + side * (w / 2) * size, joint.y - (side && level ? Math.min(h, 12) / 2 : h) * size];
   return [-1, 0, 1].reduce((next, n) => addBit(next, 'spark', x + n * 6 * size, y - Math.abs(n) * 3 * size, { vx: n * 10, vy: -14 * size, life: 0.6 }), play(hung, 'plop', 0.6));
 }
 

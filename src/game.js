@@ -5,6 +5,7 @@ import { createDice } from './rng.js';
 import { FLOOR, ledgesOf, surfacesOf } from './world.js';
 import { surfacesWith } from './things.js';
 import { climbsOf } from './climbs.js';
+import { isSlipping, slipThrough } from './hidden.js';
 import { begin, sizeOf, withCat } from './state.js';
 import { passTime } from './needs.js';
 import { MARGIN, MOVES, moveCat } from './moves.js';
@@ -89,7 +90,7 @@ const BARELY = 0.4; // dots anything may move between two pictures
 export function nextDelay(state) {
   const { cat, cursor, pose } = state;
   const things = state.props.some((prop) => prop.on === null || Math.abs(prop.vx) > 1 || prop.fuel > 0);
-  if (cat.on === null || state.grip || state.stolen || things || Math.abs(state.turn) < 1 || state.clock - state.rode < 0.4) return FAST;
+  if (cat.on === null || isSlipping(state) || state.grip || state.stolen || things || Math.abs(state.turn) < 1 || state.clock - state.rode < 0.4) return FAST;
   const near = Math.hypot(cursor.x - cat.x, cursor.y - cat.y + 40) < 130 * sizeOf(state) && cursor.still < 0.6;
   const longest = near || (state.bits.length && cat.motion !== 'sleep') ? LIVELY : cat.motion === 'sleep' && pose.lid > 0.98 ? (state.bits.length ? DOZING : SLOW) : CALM_PACE;
   return clamp(BARELY / Math.max(state.stir, 0.01), FAST, longest);
@@ -98,7 +99,7 @@ export function nextDelay(state) {
 const passTimeFor = (state, { dt }) => passTime(state, dt);
 /** She only holds the cursor while she is playing with it. */
 const giveBack = (state) => (state.stolen && state.plan[0]?.do !== 'steal' ? { ...state, stolen: null } : state);
-const living = [moveCat, welcome, feelStrokes, act, giveBack, moveBits, snooze, lookAt, animate];
+const living = [moveCat, welcome, feelStrokes, act, giveBack, slipThrough, moveBits, snooze, lookAt, animate];
 
 /** One moment of Mikica's life: a new state from the old one. The old one is never changed. */
 export function step(state, world, events, dt) {

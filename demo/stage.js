@@ -18,7 +18,9 @@ export function openStage(Mikica, scene, { lang = 'en' } = {}) {
   ].sort((a, b) => a[0] - b[0]);
   let next = 0;
 
-  const windowsAt = (time) => (scene.windows ?? []).map((box) => ({ ...box, x: box.x + (scene.slide?.id === box.id ? along(scene.slide.path, time) : 0) }));
+  /** Windows can be moved and resized: a path says how far each of x, y, w and h is from where it was. */
+  const windowsAt = (time) => (scene.windows ?? []).map((box) => (scene.slide?.id !== box.id ? box : { ...box,
+    ...Object.fromEntries(['x', 'y', 'w', 'h'].map((key) => [key, box[key] + along(scene.slide.path.map(([at, change]) => [at, change[key] ?? 0]), time)])) }));
   function along(path, time) {
     const n = path.findIndex(([at]) => at > time);
     if (n === 0) return path[0][1];

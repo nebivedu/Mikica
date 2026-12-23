@@ -16,17 +16,17 @@ const tower = painted(72, 116, (x, y) => plank(x, y, [23, 2, 38, 6], pad) || pla
   || plank(x, y, [5, 86, 30, 6], pad) || plank(x, y, [4, 111, 64, 5], pad) || plank(x, y, [16, 35, 8, 77], rope) || plank(x, y, [48, 7, 8, 105], rope)
   || ballAt(x, y, 34, 50, 36) || ballAt(x, y, 62, 78, 64));
 
-const [HOLE_X, HOLE_Y, HOLE] = [26, 55, 14.5];
+export const HOUSE_W = 62, HOUSE_H = 84, HOLE_X = 30.5, HOLE_Y = 61, HOLE = 19; // its door is big enough for her ears
 const holeAt = (x, y) => Math.hypot(x - HOLE_X, (y - HOLE_Y) * 1.02);
-const houseBack = painted(52, 74, (x, y) => plank(x, y, [19, 2, 32, 6], pad) || plank(x, y, [33, 7, 8, 28], rope)
-  || (holeAt(x, y) < HOLE + 1 ? (y > HOLE_Y + 9 ? pack(196, 122, 150) : y < HOLE_Y - 8 ? DARKER : DARK) : 0) || ballAt(x, y, 23, 20, 8));
+const houseBack = painted(HOUSE_W, HOUSE_H, (x, y) => plank(x, y, [28, 2, 32, 6], pad) || plank(x, y, [42, 7, 8, 28], rope)
+  || (holeAt(x, y) < HOLE + 1 ? (y > HOLE_Y + 13 ? pack(196, 122, 150) : y < HOLE_Y - 10 ? DARKER : DARK) : 0) || ballAt(x, y, 32, 20, 8));
 const HEART = ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'];
-const houseFront = painted(52, 74, (x, y) => {
+const houseFront = painted(HOUSE_W, HOUSE_H, (x, y) => {
   const far = holeAt(x, y);
   if (far < HOLE) return 0;
   if (far < HOLE + 1.1) return EDGE;
   if (far < HOLE + 3) return shade(PINK, y < HOLE_Y ? 1.08 : 0.9);
-  return plank(x, y, [2, 34, 48, 40], (u, v) => (v < 4 ? pad(u, v) : v === 4 ? shade(CREAM, 0.7)
+  return plank(x, y, [2, 34, 58, 50], (u, v) => (v < 4 ? pad(u, v) : v === 4 ? shade(CREAM, 0.7)
     : HEART[v - 6]?.[u - 3] === 'x' ? pack(214, 90, 122) : shade(CREAM, (u * 3 + v * 5) % 13 === 0 ? 0.94 : 1.02 - v * 0.004)));
 });
 
@@ -40,11 +40,25 @@ const shelf = painted(56, 12, (x, y) => plank(x, y, [0, 0, 56, 6], (u, v) => (v 
 const scratcher = painted(12, 84, (x, y) => plank(x, y, [0, 0, 12, 7], (u, v) => (v < 2 ? pad(u, v) : wood(u, v))) || plank(x, y, [2, 6, 8, 73], rope)
   || plank(x, y, [0, 78, 12, 6], wood));
 
-const FELT = [134, 158, 196], sag = (x, deep) => deep * (1 - ((x - 31.5) / 28) ** 2);
-/** A cloth between two hooks. Its front is drawn over her, so that she lies in it. */
-const cloth = (front) => painted(64, 24, (x, y) => {
-  if (x < 4 || x > 59) return plank(x, y, [x < 4 ? 0 : 60, 0, 4, 13], wood);
-  const top = front ? 4 + sag(x, 9) : 4 + sag(x, 3), low = 7 + sag(x, 16);
+/** The same mat in parts, for a side of any height: its top, pieces of rope, and its lower end. */
+const strip = (h) => painted(12, h, (x, y) => (x === 2 || x === 9 ? EDGE : x > 2 && x < 9 ? rope(x - 2, y) : 0));
+const matTop = painted(12, 7, (x, y) => plank(x, y, [0, 0, 12, 7], (u, v) => (v < 2 ? pad(u, v) : wood(u, v)))), matEnd = painted(12, 6, (x, y) => plank(x, y, [0, 0, 12, 6], wood));
+const [LONG_ROPE, SHORT_ROPE] = [96, 24]; // its pattern repeats every three dots
+/** Which parts a mat of this height is made of: [picture, dots from its top]. */
+export function matParts(high) {
+  const [from, to] = [7, high - 6], many = Math.max(0, Math.floor((to - from) / LONG_ROPE)), rest = from + many * LONG_ROPE;
+  return [...Array.from({ length: many }, (_, n) => ['matLong', from + n * LONG_ROPE]), ...Array.from({ length: Math.ceil(Math.max(0, to - rest) / SHORT_ROPE) }, (_, n) => ['matShort', Math.min(rest + n * SHORT_ROPE, Math.max(from, rest + Math.ceil((to - rest - SHORT_ROPE) / 3) * 3))]), ['matTop', 0], ['matEnd', to]];
+}
+
+export const HAMMOCK_W = 96;
+const FELT = [134, 158, 196], HAMMOCK_H = 30, sag = (x, deep, round = 2) => deep * (1 - Math.abs((x - 47.5) / 44) ** round);
+const clothLow = (x) => 8 + sag(x, 20, 3.4);
+/** The last row in which something in the hammock can be seen: above its cloth, and beside it above its hooks. */
+export const clothEnd = Object.assign((x) => (x < 4 || x > HAMMOCK_W - 5 ? 3 : Math.floor(clothLow(x)) - 1), { high: HAMMOCK_H });
+/** A cloth between two hooks, long enough for all of her. Its front is drawn over her, so that she lies in it. */
+const cloth = (front) => painted(HAMMOCK_W, HAMMOCK_H, (x, y) => {
+  if (x < 4 || x > HAMMOCK_W - 5) return plank(x, y, [x < 4 ? 0 : HAMMOCK_W - 4, 0, 4, 14], wood);
+  const top = front ? 4 + sag(x, 12) : 4 + sag(x, 4), low = clothLow(x);
   if (y < top || y > low) return 0;
   if (y < top + 1 || y > low - 1) return EDGE;
   return shade(front ? FELT : [96, 116, 150], (front ? 1.16 : 1) - (y - top) * 0.02 + ((x + y) % 9 === 0 ? 0.07 : 0));
@@ -60,14 +74,14 @@ const bridge = painted(126, 32, (x, y) => {
   return (x - 5) % 16 === 3 && y > rail && y < 24 ? shade([214, 184, 132], y % 3 === 0 ? 0.66 : 0.9) : 0;
 });
 
-const [TUNNEL_W, TUNNEL_H] = [108, 50];
-const bulge = (y) => Math.sqrt(Math.max(0, 1 - ((y - 24.5) / 24.5) ** 2)); // how round the ends are at this height
-const porthole = (x, y) => Math.hypot(x - 53.5, y - 30);
+export const TUNNEL_W = 108, TUNNEL_H = 56;
+const TUBE = (TUNNEL_H - 1) / 2, bulge = (y) => Math.sqrt(Math.max(0, 1 - ((y - TUBE) / TUBE) ** 2)); // how round the ends are at this height
+const porthole = (x, y) => Math.hypot(x - 53.5, y - TUNNEL_H + 20);
 const tunnelBack = painted(TUNNEL_W, TUNNEL_H, (x, y) => {
   const at = Math.min(Math.abs(x - 9), Math.abs(x - (TUNNEL_W - 10))), reach = 8 * bulge(y);
   if (porthole(x, y) < 13) return DARK;
   if (at > reach) return 0;
-  return at > reach - 1.3 ? EDGE : y > 43 ? pack(120, 84, 110) : y < 9 ? DARKER : DARK;
+  return at > reach - 1.3 ? EDGE : y > TUNNEL_H - 7 ? pack(120, 84, 110) : y < 9 ? DARKER : DARK;
 });
 const tunnelFront = painted(TUNNEL_W, TUNNEL_H, (x, y) => {
   const inside = 9 + 8 * bulge(y), left = x - inside, right = TUNNEL_W - 1 - inside - x, hole = porthole(x, y);
@@ -87,6 +101,6 @@ const hoop = (front) => painted(36, 66, (x, y) => {
 });
 
 export const COURSE_ART = Object.freeze({
-  post, tower, steps, shelf, bridge, scratcher, hammockBack, hammockFront, hammock: merged(hammockBack, hammockFront), houseBack, houseFront, house: merged(houseBack, houseFront),
+  post, tower, steps, shelf, bridge, scratcher, matTop, matEnd, matLong: strip(LONG_ROPE), matShort: strip(SHORT_ROPE), hammockBack, hammockFront, hammock: merged(hammockBack, hammockFront), houseBack, houseFront, house: merged(houseBack, houseFront),
   tunnelBack, tunnelFront, tunnel: merged(tunnelBack, tunnelFront), hoopBack: hoop(false), hoopFront: hoop(true), hoop: merged(hoop(false), hoop(true)),
 });

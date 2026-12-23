@@ -32,7 +32,7 @@ function without(spans, cuts) {
 
 /** Places where she can stand: the floor and the visible top edges of windows, given front to back. */
 export function surfacesOf(world, size) {
-  const floor = { id: FLOOR, x0: 0, x1: world.w, y: world.floor, left: 0 };
+  const floor = { id: FLOOR, x0: 0, x1: world.w, y: world.floor, left: 0, right: world.w };
   const tops = world.windows.flatMap((box, n) => {
     if (box.y < world.top + HEAD_ROOM * size || box.y > world.floor - STEP_UP * size) return [];
     const covered = world.windows.slice(0, n)
@@ -40,7 +40,7 @@ export function surfacesOf(world, size) {
       .map((front) => [front.x, front.x + front.w]);
     return without([[Math.max(0, box.x), Math.min(world.w, box.x + box.w)]], covered)
       .filter(([x0, x1]) => x1 - x0 >= ROOM * size)
-      .map(([x0, x1]) => ({ id: box.id, x0, x1, y: box.y, left: box.x }));
+      .map(([x0, x1]) => ({ id: box.id, x0, x1, y: box.y, left: box.x, right: box.x + box.w }));
   });
   return [floor, ...tops];
 }
@@ -48,7 +48,17 @@ export function surfacesOf(world, size) {
 /** Whole top edges of windows, also where another window covers them: what stands there goes along with its window. */
 export const ledgesOf = (world, size) => world.windows
   .filter((box) => box.y >= world.top + 8 * size && box.y <= world.floor - STEP_UP * size)
-  .map((box) => ({ id: box.id, x0: box.x, x1: box.x + box.w, y: box.y, left: box.x }));
+  .map((box) => ({ id: box.id, x0: box.x, x1: box.x + box.w, y: box.y, left: box.x, right: box.x + box.w }));
+
+/** Where something that stands at x is after what it stands on went from one place to another. It goes along with a window that is moved.
+    When the window is resized it stays where it is, and an edge that comes closer than keep pushes it along. */
+export function alongWith(x, was, now, keep) {
+  const left = now.left - was.left, right = now.right - (was.right ?? now.right - left), wide = now.right - now.left;
+  if (Math.abs(left - right) < 0.5) return x + left;
+  const both = Math.abs(left) >= 0.5 && Math.abs(right) >= 0.5, edge = Math.min(keep, wide / 2);
+  const wanted = both ? now.left + ((x - was.left) / (was.right - was.left)) * wide : x; // it fills the screen, or half of it
+  return Math.min(now.right - edge, Math.max(now.left + edge, wanted));
+}
 
 export const surfaceUnder = (surfaces, id, x) => surfaces.find((s) => s.id === id && x >= s.x0 - 1 && x <= s.x1 + 1);
 

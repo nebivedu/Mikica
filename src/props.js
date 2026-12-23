@@ -1,12 +1,13 @@
 import { clamp } from './raster.js';
-import { isFixed, lasts } from './catalog.js';
+import { isFixed, lasts, PIECES } from './catalog.js';
 import { hangOn, jointFor } from './joints.js';
 import { GRAVITY } from './moves.js';
-import { FLOOR } from './world.js';
+import { alongWith, FLOOR } from './world.js';
 import { addBit, dropProp, play, setProp, sizeOf } from './state.js';
 import { FOOD } from './plans.js';
 import { byDepth, ownerOf, topsOf } from './things.js';
 
+const KEEP = 12; // dots from the end of a window that things on it keep when it gets smaller
 const IN_HAND = 60;
 const LIFE = { butterfly: 80, shards: 6, note: 1800, rose: 1800, leaf: 900, cup: 60 };
 const DEFAULT_LIFE = 1200;
@@ -16,20 +17,30 @@ export const isEmptyBowl = (prop) => FOOD[prop.kind]?.bowl && prop.left <= 0;
 
 const lifeOf = (prop) => (lasts(prop.kind) ? Infinity : prop.held ? IN_HAND : prop.left <= 0 && FOOD[prop.kind] ? prop.emptied + 5 : LIFE[prop.kind] ?? DEFAULT_LIFE);
 
+/** Where a piece in the hand would hang if it was let go now: at a joint, or just there. */
+function hangingAt(state, prop, grip, others, world) {
+  const size = sizeOf(state), at = { x: state.cursor.x + (grip.dx ?? 0), y: state.cursor.y + Math.min(grip.dy ?? 0, (PIECES[prop.kind].h - 6) * size) }; // a long scratcher gets short in the hand
+  return jointFor({ ...prop, high: undefined }, at, others, world, size) ?? { ...at, tie: null };
+}
+
+/** Where a piece hangs that is let go: just where it was shown. */
+export const letGoAt = (state, prop, grip, others, world) => (prop.shown ? { x: prop.x, y: prop.y, high: prop.high, tie: prop.shown.tie } : hangingAt(state, prop, grip, others, world));
+
 /** Moves one prop; returns only what changed. others are all the other props, those below it already moved. */
 function movedProp(state, prop, others, tools) {
   if (prop.held) return followCursor(state, prop, tools);
   const { grip } = state;
   if (grip?.what === prop.id && grip.moved) {
-    const at = { x: state.cursor.x + (grip.dx ?? 0), y: state.cursor.y + (grip.dy ?? 0) }, joint = isFixed(prop.kind) && jointFor(prop, at, others, tools.world, sizeOf(state));
-    return { ...at, ...(joint ? { x: joint.x, y: joint.y } : {}), on: null, tie: null, vx: 0, vy: 0, hidden: false }; // a piece shows already where it would click in
+    const at = isFixed(prop.kind) ? hangingAt(state, prop, grip, others, tools.world) : { x: state.cursor.x + (grip.dx ?? 0), y: state.cursor.y + (grip.dy ?? 0) };
+    return { x: at.x, y: at.y, high: at.high, shown: { tie: at.tie ?? null }, on: null, tie: null, vx: 0, vy: 0, hidden: false }; // a piece shows already where it would click in
   }
   if (isFixed(prop.kind)) return hangOn(prop, others, tools.world, sizeOf(state));
   if (prop.kind === 'butterfly') return flutter(state, prop, tools);
   if (prop.on === null) return fall(state, prop, others, tools);
-  const base = supportOf(state, prop, others, tools), x = prop.x + (base ? base.left - (prop.ledgeLeft ?? base.left) : 0);
+  const base = supportOf(state, prop, others, tools), was = { left: prop.ledgeLeft, right: prop.ledgeRight };
+  const x = base && prop.on !== FLOOR && was.left !== undefined ? alongWith(prop.x, was, base, KEEP * sizeOf(state)) : prop.x;
   if (!base || (prop.on !== FLOOR && (x < base.x0 || x > base.x1))) return { on: null, vx: 0, vy: 0, hidden: false }; // nothing is under it any more
-  const rides = { x, y: base.y, ledgeLeft: base.left, hidden: base.hidden === true };
+  const rides = { x, y: base.y, ledgeLeft: base.left, ledgeRight: base.right, hidden: base.isHidden(x) };
   if (prop.kind === 'yarn' && prop.vx) return { ...rides, ...rollOn(state, { ...prop, x }, base, tools) };
   if (prop.kind === 'mouse' && prop.fuel > 0) return { ...rides, ...scurry(state, { ...prop, x }, base, tools) };
   return prop.on === FLOOR ? { ...rides, x: clamp(x, 8 * sizeOf(state), tools.world.w - 8 * sizeOf(state)) } : rides;
@@ -37,11 +48,11 @@ function movedProp(state, prop, others, tools) {
 
 /** What it stands on: the floor, a window (hidden where another window covers it) or a thing. */
 function supportOf(state, prop, others, { base, ledges }) {
-  if (prop.on === FLOOR) return base[0];
+  if (prop.on === FLOOR) return { ...base[0], isHidden: () => false };
   const window = ledges.find((s) => s.id === prop.on);
-  if (window) return { ...window, hidden: !base.some((s) => s.id === prop.on && prop.x >= s.x0 - 1 && prop.x <= s.x1 + 1) };
+  if (window) return { ...window, isHidden: (x) => !base.some((s) => s.id === prop.on && x >= s.x0 - 1 && x <= s.x1 + 1) };
   const owner = others.find(({ id }) => id === ownerOf(prop.on)), top = owner && topsOf(owner, sizeOf(state)).find((s) => s.id === prop.on);
-  return top && { ...top, hidden: owner.hidden };
+  return top && { ...top, isHidden: () => owner.hidden === true };
 }
 
 function followCursor(state, prop, { dt }) {
@@ -64,7 +75,7 @@ function fall(state, prop, others, { dt, base, world }) {
   if (!under) return { x, y, vy, vx, angle: prop.angle + (vx * step) / (8 * size) };
   const bounce = prop.kind === 'yarn' ? 0.55 : prop.kind === 'mouse' || prop.kind === 'shrimp' ? 0.3 : 0.12;
   if (vy * bounce > 60 * size && prop.kind !== 'cup') return { x, y: under.y, vy: -vy * bounce, vx: vx * 0.8 };
-  return { x, y: under.y, vy: 0, vx: prop.kind === 'yarn' ? vx : 0, on: under.id, ledgeLeft: under.left, landed: true };
+  return { x, y: under.y, vy: 0, vx: prop.kind === 'yarn' ? vx : 0, on: under.id, ledgeLeft: under.left, ledgeRight: under.right, landed: true };
 }
 
 /** A ball rolls until it stops, bounces off the sides of the screen and drops off the end of a window. */

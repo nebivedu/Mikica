@@ -17,6 +17,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .window[hidden] { display: none; }
 .window header { height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--line); cursor: grab; font-weight: 600; font-size: 13px; }
 .window header:active { cursor: grabbing; }
+.window[data-edge="ew-resize"], .window[data-edge="ew-resize"] * { cursor: ew-resize; }
+.window[data-edge="ns-resize"], .window[data-edge="ns-resize"] * { cursor: ns-resize; }
+.window[data-edge="nwse-resize"], .window[data-edge="nwse-resize"] * { cursor: nwse-resize; }
+.window[data-edge="nesw-resize"], .window[data-edge="nesw-resize"] * { cursor: nesw-resize; }
 .close { width: 13px; height: 13px; padding: 0; border: 0; border-radius: 50%; background: #f0605a; }
 .body { padding: 14px 20px 16px; overflow: auto; }
 .body p { margin: 0 0 10px; }

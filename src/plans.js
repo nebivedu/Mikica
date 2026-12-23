@@ -28,11 +28,13 @@ export const PREY = Object.freeze(['yarn', 'mouse', 'laser', 'feather', 'butterf
 const reach = (state, tools, prop, pace) => routeTo(state, tools, prop.on ?? FLOOR, prop.x, pace);
 export const walkTo = (state, tools, x, pace = 'walk', more = {}) => [...routeTo(state, tools, FLOOR, x), go(x, pace, more)];
 /** Walks in a small circle, treads the place soft and sleeps in one of her ways. */
-const settle = (state, { dice }, secs) => [
-  { do: 'spin', slow: true, secs: 1.86, from: state.cat.facing }, stay('knead', dice.between(2.5, 6)), stay('sleep', secs, { nap: Math.floor(dice.between(0, NAP_COUNT)) }),
+const settle = (state, { dice }, secs, wide) => [
+  { do: 'spin', slow: true, secs: 1.86, from: state.cat.facing }, stay('knead', dice.between(2.5, 6)), stay('sleep', secs, { nap: wide ? Math.floor(dice.between(0, NAP_COUNT)) : dice.pick(CURLED) }),
 ];
+const CURLED = [0, 2], LONG_BED = 60; // ways to sleep in which she is small, and dots a place is long on which she stretches out
+const isLong = (s, size) => !s || s.x1 - s.x0 >= LONG_BED * size;
 const wakeUp = (dice) => [stay('yawn', 2), stay('bow', 2.9), ...(dice.chance(0.6) ? [stay('stretch', 2.1)] : [])];
-export const napPlan = (state, tools, secs) => [stay('yawn', 2), ...settle(state, tools, secs), ...wakeUp(tools.dice)];
+export const napPlan = (state, tools, secs) => [stay('yawn', 2), ...settle(state, tools, secs, isLong(standingOn(state, tools), sizeOf(state))), ...wakeUp(tools.dice)];
 
 const WASHES = ['groom', 'groomChest', 'groomSide', 'groomLeg'];
 export const washPlan = ({ dice }, times) => Array.from({ length: times }, () => stay(dice.pick(WASHES), dice.between(3.2, 5)));
@@ -78,9 +80,9 @@ export function boxPlan(state, box, tools) {
 
 /** Treads her towel or cushion until it is just right, then curls up in the middle. */
 export function bedPlan(state, bed, tools, secs) {
-  const on = bed.kind === 'towel' ? bed.on : tools.surfaces.filter((s) => s.thing === bed.id).at(-1)?.id;
-  if (!on) return [stay('sit', 1)];
-  return [...routeTo(state, tools, on, bed.x), bed.kind === 'towel' ? { do: 'go', follow: bed.id, pace: 'walk' } : go(bed.x), ...settle(state, tools, secs), ...wakeUp(tools.dice)];
+  const top = bed.kind === 'towel' ? null : tools.surfaces.filter((s) => s.thing === bed.id).at(-1), on = top ? top.id : bed.on;
+  if (!on || top === undefined) return [stay('sit', 1)];
+  return [...routeTo(state, tools, on, bed.x), bed.kind === 'towel' ? { do: 'go', follow: bed.id, pace: 'walk' } : go(bed.x), ...settle(state, tools, secs, isLong(top, sizeOf(state))), ...wakeUp(tools.dice)];
 }
 
 const nextTo = (state, x, on) => ({ ...state, cat: { ...state.cat, x, on } });
@@ -99,16 +101,16 @@ function through(state, thing, tools, pace) {
 /** After she was petted in there: a little longer inside, then out. */
 export function stayIn(state, thing) {
   const size = sizeOf(state), { cat } = state, x = thing.x + cat.facing * (thing.kind === 'tunnel' ? 78 : 62) * size;
-  return [{ do: 'den', id: thing.id, secs: 8 }, thing.kind === 'tunnel' ? go(x, 'trot') : { do: 'leap', x, to: cat.on, rise: 8 }, { do: 'leave' }, stay('bow', 2.9)];
+  return [{ do: 'den', id: thing.id, secs: 8 }, ...(thing.kind === 'tunnel' ? [go(x, 'trot'), { do: 'leave' }] : [{ do: 'leave' }, { do: 'leap', x, to: cat.on, rise: 8 }]), stay('bow', 2.9)];
 }
 
 const HEAD = 4; // dots from her middle to her face when she makes herself small in there
 /** Hops into her house and looks out of its round door. */
 function housePlan(state, house, tools) {
   const size = sizeOf(state), side = sideFrom(state, house), on = house.on ?? FLOOR, start = house.x + side * 60 * size;
-  return [...routeTo(state, tools, on, start), go(start, 'trot'), { do: 'face', x: house.x }, stay('stalk', 0.8), { do: 'enter', id: house.id },
-    { do: 'leap', x: house.x + side * HEAD * size, to: on, rise: 8 }, { do: 'den', id: house.id, secs: tools.dice.between(14, 45) },
-    { do: 'leap', x: house.x + side * 62 * size, to: on, rise: 8 }, { do: 'leave' }, stay('bow', 2.9)];
+  return [...routeTo(state, tools, on, start), go(start, 'trot'), { do: 'face', x: house.x }, stay('stalk', 0.8),
+    { do: 'leap', x: house.x + side * HEAD * size, to: on, rise: 8 }, { do: 'enter', id: house.id }, { do: 'den', id: house.id, secs: tools.dice.between(14, 45) },
+    { do: 'leave' }, { do: 'leap', x: house.x + side * 62 * size, to: on, rise: 8 }, stay('bow', 2.9)];
 }
 
 /** Over every level of a thing, from the lowest to the highest; along the whole length of a long one. */

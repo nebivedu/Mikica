@@ -46,14 +46,13 @@ jobs:
           sleep 25
           for n in $(seq 26 55); do screencapture -C -x "shots/$n.png" || true; sleep 1; done
           kill "$(pgrep -x Mikica)"; sleep 1
-          window() { perl -e 'alarm 20; exec @ARGV' osascript -e "tell application \"TextEdit\" to set bounds of window 1 to {$1}" || echo "The window stays where it is"; }
-          window "700, 520, 1300, 860"
-          open -n dist/Mikica.app --args --do decor.clear,climb.scratcher,climb.shelf,climb.shelf
-          sleep 20
-          for n in $(seq 60 79); do screencapture -x "shots/$n.png" || true; sleep 2; done
-          window "560, 440, 1160, 780"; sleep 1
-          screencapture -x shots/80.png || true
-          kill "$(pgrep -x Mikica)"; sleep 1
+          pkill -x TextEdit || true
+          swiftc tools/test-window.swift -o "$RUNNER_TEMP/test-window"
+          "$RUNNER_TEMP/test-window" & window=$!
+          open -n dist/Mikica.app --args --do decor.clear,climb.scratcher,app.close,ask.sleep
+          sleep 22
+          for n in $(seq 60 90); do screencapture -x "shots/$n.png" || true; sleep 2; done
+          kill "$(pgrep -x Mikica)"; kill "$window" || true; sleep 1
           open -n dist/Mikica.app --args --do ask.sleep
           sleep 25; pid=$(pgrep -x Mikica)
           before=$(seconds); sleep 30; share "Asleep" "$before" "$(seconds)"

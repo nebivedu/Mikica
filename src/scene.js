@@ -4,6 +4,9 @@ import { CAT_GROUND, CAT_H, CAT_W, CAT_X, createCatCanvas, drawCat } from './dra
 import { POSE_KEYS } from './poses.js';
 import { MOTIONS } from './motions.js';
 import { turned } from './springs.js';
+import { matParts } from './course.js';
+import { hiddenPart } from './hidden.js';
+import { ownerOf } from './things.js';
 import { sizeOf } from './state.js';
 import { mouthAt } from './plans.js';
 import { isEmptyBowl } from './props.js';
@@ -33,16 +36,17 @@ export function createScene() {
   const canvas = createCatCanvas();
   const shown = new Uint32Array(CAT_W * CAT_H);
   const pictures = new Map(Object.entries(ART));
-  let [drawnKey, drawn, last] = ['', 0, []];
+  let [drawnKey, shownKey, drawn, last] = ['', '', 0, []];
 
-  const redraw = (state) => {
-    const pose = turned(state.pose, Math.abs(state.turn)), facing = sideOf(state), key = keyOf(pose, facing);
-    if (key === drawnKey) return;
-    drawnKey = key;
-    drawn += 1;
-    drawCat(canvas, pose);
+  /** Draws her when her pose is another one, and leaves out what is hidden by the thing she is in. */
+  const redraw = (state, corner) => {
+    const pose = turned(state.pose, Math.abs(state.turn)), facing = sideOf(state), key = keyOf(pose, facing), cut = hiddenPart(state, corner, sizeOf(state));
+    if (key + (cut?.key ?? '') === shownKey) return;
+    if (key !== drawnKey) drawCat(canvas, pose);
+    [drawnKey, shownKey, drawn] = [key, key + (cut?.key ?? ''), drawn + 1];
     if (facing > 0) shown.set(canvas.color);
     else for (let at = 0; at < shown.length; at++) shown[at] = canvas.color[at - (at % CAT_W) + (CAT_W - 1 - (at % CAT_W))];
+    if (cut) for (let at = 0; at < shown.length; at++) if (shown[at] && cut.hides(at % CAT_W, Math.floor(at / CAT_W))) shown[at] = 0;
   };
 
   /** Name of a stored picture, making it first when needed. */
@@ -81,12 +85,16 @@ export function createScene() {
       case 'box': return [put('boxBack', 4), sprite(state, `${prop.id}:front`, 'boxFront', prop.x, prop.y, ['box', 'purrBox', 'duck'].includes(cat.motion) ? 12 : 5)];
       case 'towel': return [['', 'towelBack', 4], [':front', 'towelFront', 12]] // a little lower than the floor, so her outline stays inside
         .map(([end, art, z]) => sprite(state, prop.id + end, art, prop.x, prop.y + 2 * size, z));
-      case 'tree': case 'tower': case 'post': case 'steps': case 'shelf': case 'bridge': case 'scratcher': return [put(prop.kind, 3)];
+      case 'tree': case 'tower': case 'post': case 'steps': case 'shelf': case 'bridge': return [put(prop.kind, 3)];
+      case 'scratcher': return prop.high === undefined ? [put('scratcher', 3)] : matParts(prop.high).map(([part, down], n) => {
+        const { h } = pictures.get(part); // its ends are drawn over the rope
+        return sprite(state, n ? `${prop.id}:${n}` : prop.id, part, prop.x, prop.y - (prop.high - down - h) * size, inHand ? 13 : part === 'matTop' || part === 'matEnd' ? 4 : 3);
+      });
       case 'hammock': return [['', 'Back', 3], [':front', 'Front', 4]].map(([end, part, z]) => sprite(state, prop.id + end, prop.kind + part, prop.x, prop.y,
-        inHand ? 13 : z === 4 && String(cat.on).startsWith(prop.id) ? 12 : z));
-      case 'house': case 'tunnel': case 'hoop': // she can be in there: then its front is drawn over her
+        inHand ? 13 : z === 4 && ownerOf(cat.on) === prop.id ? 12 : z));
+      case 'house': case 'tunnel': case 'hoop': // she can be in there: then the front is drawn over her, but in the house she looks out of its door
         return [['', 'Back', 3], [':front', 'Front', 4]].map(([end, part, z]) => sprite(state, prop.id + end, prop.kind + part, prop.x, prop.y + 2 * size, // a little low, to cover her outline
-          inHand ? 13 : z === 4 && cat.inside === prop.id ? 12 : z));
+          inHand ? 13 : z === 4 && cat.inside === prop.id && prop.kind !== 'house' ? 12 : z));
       case 'cushion': case 'plant': case 'books': case 'parcel': return [put(prop.kind, 5)];
       case 'fishbowl': return [put(`fishbowl${Math.floor(state.clock / 0.6) % BOWL_FRAMES}`, 5)];
       case 'kibble': case 'water': return [put(isEmptyBowl(prop) ? `${prop.kind}Empty` : prop.kind, 11)];
@@ -96,10 +104,10 @@ export function createScene() {
 
   /** All pictures on the screen, positions of their top left corners in points. */
   const sprites = (state) => {
-    redraw(state);
-    const { cat } = state, size = sizeOf(state);
-    const middle = sideOf(state) > 0 ? CAT_X : CAT_W - CAT_X;
-    const her = { id: 'cat', art: `cat#${drawn}`, x: cat.x - middle * size, y: cat.y - CAT_GROUND * size, w: CAT_W, h: CAT_H, scale: size, z: 10, opacity: 1 };
+    const { cat } = state, size = sizeOf(state), middle = sideOf(state) > 0 ? CAT_X : CAT_W - CAT_X;
+    const corner = { x: cat.x - middle * size, y: cat.y - CAT_GROUND * size };
+    redraw(state, corner);
+    const her = { id: 'cat', art: `cat#${drawn}`, ...corner, w: CAT_W, h: CAT_H, scale: size, z: 10, opacity: 1 };
     const mouth = mouthAt(state);
     const carried = cat.carry ? [sprite(state, 'carry', picture(cat.carry), mouth.x, mouth.y, 11, { anchor: 'middle' })] : [];
     const bits = state.bits.map((bit) => sprite(state, bit.id, bit.kind, bit.x, bit.y, 16, { anchor: 'middle', opacity: Math.min(1, (bit.life - bit.t) * 3) }));

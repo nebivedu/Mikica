@@ -47,8 +47,9 @@ test('scratcher first and then a shelf: she gets onto the shelf', () => {
 
 test('with a shelf on top of it, a scratcher beside a window leads onto the shelf', () => {
   const windows = [box({ y: 300, h: 500 })], mat = put(placed(), 'scratcher', 285, 740, windows);
-  const now = put(mat, 'shelf', mat.props[0].x - 25 * SIZE, mat.props[0].y - 88 * SIZE, windows);
-  near(now.props[1].y, now.props[0].y - 84 * SIZE, 12 * SIZE);
+  const now = put(mat, 'shelf', mat.props[0].x - 25 * SIZE, 300 - 4 * SIZE, windows);
+  assert.equal(now.props[1].tie.how, 'over');
+  near(now.props[1].y, 300);
   assert.equal(climbs(now, windows)[0].to, now.props[1].id);
   live(now, 120, { world: desk({ windows }), until: (s) => s.cat.on === now.props[1].id });
 });
@@ -68,7 +69,7 @@ test('pieces behind another window hang on the right window after a restart', ()
   const back = box({ id: 'back', x: 500, y: 300, w: 500, h: 420 }), front = box({ id: 'front', x: 250, y: 250, w: 400, h: 500 });
   let now = put(placed(), 'shelf', 460, 500, [back]);
   now = put(now, 'scratcher', 1009, 600, [back]);
-  const cover = [front, box({ id: 'side', x: 900, y: 400, w: 300, h: 300 }), back], hidden = live(now, 0.2, { world: desk({ windows: cover }) });
+  const cover = [front, box({ id: 'side', x: 900, y: 280, w: 300, h: 300 }), back], hidden = live(now, 0.2, { world: desk({ windows: cover }) });
   assert.ok(hidden.props.every((prop) => prop.hidden));
   const again = restarted(hidden, desk({ windows: cover }));
   assert.deepEqual(again.props.map(({ tie, hidden: covered }) => [tie?.to, tie?.how, covered]), [['back', 'side', true], ['back', 'side', true]]);

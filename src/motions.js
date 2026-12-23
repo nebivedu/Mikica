@@ -241,7 +241,7 @@ export const MOTIONS = Object.freeze({
   flop: (t) => ({ ...FLOP, tailWave: 0.8 * wave(t, 2.3) }),
   box: (t) => ({ ...IN_BOX, tailWave: 0.7 * wave(t, 2.8), roll: 0.06 * wave(t, 4) }),
   den: (t) => ({ ...DEN, breath: 0.6 * wave(t, 3.4), headX: DEN.headX + 2 * now(t, 9, 2.5, 2), lid: 0.2 + 0.7 * now(t, 13, 4, 6), ears: 0.2 * now(t, 5, 0.4) }),
-  duck: (t) => ({ ...IN_BOX, hipY: 7, chestY: 9.5, headY: 8 + 1.5 * now(t, 1.6, 0.7), tail: 0.4, near: 1, ears: 0.1 }),
+  duck: (t) => ({ ...IN_BOX, hipY: 7, chestY: 9.5, headY: 8 + 1.5 * now(t, 1.6, 0.7), tail: 1.2, near: 1, ears: 0.1 }),
   stareAway: (t) => ({ ...SIT, yaw: 0.85, gazeX: 0.8, gazeY: 0.7, near: 1, roll: 0.2 * smooth((t - 1.6) / 0.4) }),
   drop: (t) => ({ ...DROP, tailWave: wave(t, 0.4), nfX: DROP.nfX + wave(t, 0.3), nhX: DROP.nhX - wave(t, 0.3) }),
   purrSit: purring(SIT), purrLoaf: purring(LOAF), purrFlop: purring(FLOP),

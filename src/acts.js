@@ -78,7 +78,7 @@ export const EFFECTS = {
   putDown,
   crazy: (state) => need({ ...state, doing: 'crazy', crazyUntil: state.clock + 30 }, { fun: 0.3 }),
   visitor: (state, _, { world, dice }) => addProp(state, 'butterfly', dice.chance(0.5) ? 10 : world.w - 10, world.floor - 150 * sizeOf(state)),
-  cup: (state, { x, on }) => addProp(state, 'cup', x, state.cat.y, { on, ledgeLeft: state.cat.left }),
+  cup: (state, { x, on }) => addProp(state, 'cup', x, state.cat.y, { on, ledgeLeft: state.cat.left, ledgeRight: state.cat.right }),
   catch: (state, { id }, tools) => {
     const prey = propOf(state, id);
     if (!prey) return state;

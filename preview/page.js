@@ -115,13 +115,28 @@ function wake() {
 }
 
 let dragged = null;
+const EDGE = 7, SMALLEST = { w: 190, h: 90 };
+/** Which edges of a window are under the cursor, as -1, 0 or 1 for each direction. */
+function edgesAt(box, { clientX: x, clientY: y }) {
+  const r = box.getBoundingClientRect(), side = (at, from, to) => (at < from + EDGE ? -1 : at > to - EDGE ? 1 : 0);
+  return { h: side(x, r.left, r.right), v: side(y, r.top, r.bottom) };
+}
+const resizeCursor = ({ h, v }) => (h && v ? (h === v ? 'nwse-resize' : 'nesw-resize') : h ? 'ew-resize' : v ? 'ns-resize' : '');
+function resize({ box, edges: { h, v }, from, x, y }, event) {
+  const wide = Math.max(SMALLEST.w, from.width + h * (event.clientX - x)), high = Math.max(SMALLEST.h, Math.min(from.height + v * (event.clientY - y), v < 0 ? from.bottom - 28 : Infinity));
+  Object.assign(box.style, { width: `${wide}px`, height: `${high}px`, left: `${h < 0 ? from.right - wide : from.left}px`, top: `${v < 0 ? from.bottom - high : from.top}px` });
+}
 const place = (event) => { lastInput = performance.now(); cursor.x = event.clientX; cursor.y = event.clientY; };
 addEventListener('pointermove', (event) => {
   if (frame?.cursor) tug += Math.hypot(event.movementX, event.movementY);
   place(event);
-  if (!dragged) return;
-  dragged.box.style.left = `${event.clientX - dragged.dx}px`;
-  dragged.box.style.top = `${Math.max(28, event.clientY - dragged.dy)}px`;
+  if (!dragged) {
+    const box = event.target.closest?.('.window'), shape = box ? resizeCursor(edgesAt(box, event)) : '';
+    windows.forEach((one) => { one.dataset.edge = one === box ? shape : ''; });
+    return;
+  }
+  if (dragged.edges) resize(dragged, event);
+  else Object.assign(dragged.box.style, { left: `${event.clientX - dragged.dx}px`, top: `${Math.max(28, event.clientY - dragged.dy)}px` });
   if (!frame?.resting) wake();
 });
 addEventListener('pointerdown', (event) => {
@@ -140,7 +155,9 @@ addEventListener('pointerdown', (event) => {
   if (!box) return;
   order.splice(order.indexOf(box), 1); order.unshift(box);
   order.forEach((item, n) => { item.style.zIndex = 10 - n; });
-  if (event.target.closest('header') && !event.target.closest('.close')) { const r = box.getBoundingClientRect(); dragged = { box, dx: event.clientX - r.left, dy: event.clientY - r.top }; }
+  const from = box.getBoundingClientRect(), edges = edgesAt(box, event);
+  if (event.button === 0 && (edges.h || edges.v)) { dragged = { box, edges, from, x: event.clientX, y: event.clientY }; event.preventDefault(); }
+  else if (event.target.closest('header') && !event.target.closest('.close')) dragged = { box, dx: event.clientX - from.left, dy: event.clientY - from.top };
 }, true);
 addEventListener('pointerup', (event) => { place(event); pressed = false; dragged = null; cat.release(); wake(); }, true);
 addEventListener('contextmenu', (event) => { event.preventDefault(); if (!panel.holds(event.target)) panel.open(event.clientX, event.clientY); });

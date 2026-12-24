@@ -1,5 +1,7 @@
 export const FLOOR = 'floor';
 export const HEAD_ROOM = 62; // dots she needs above a window to sit there
+export const LOW_ROOM = 36;  // dots she needs to lie or creep there
+const DEEP = 20;      // dots of a window that have to be left below her
 const ROOM = 60;      // shortest edge worth jumping on, in dots
 const STEP_UP = 30;   // windows lower than this above the floor are not worth a jump
 
@@ -30,17 +32,24 @@ function without(spans, cuts) {
   }), spans);
 }
 
+/** Where she stands on a window: on its top edge or, when that is too close to the menu bar, a little lower on its title bar. */
+const edgeOf = (box, world, size) => Math.max(box.y, world.top + LOW_ROOM * size);
+/** low: only room to lie and creep. sunk: not the edge itself, so nothing else can stand there. */
+export const roomAbove = (y, world, size) => (y < world.top + HEAD_ROOM * size ? { low: true } : {});
+
 /** Places where she can stand: the floor and the visible top edges of windows, given front to back. */
 export function surfacesOf(world, size) {
   const floor = { id: FLOOR, x0: 0, x1: world.w, y: world.floor, left: 0, right: world.w };
   const tops = world.windows.flatMap((box, n) => {
-    if (box.y < world.top + HEAD_ROOM * size || box.y > world.floor - STEP_UP * size) return [];
+    const y = edgeOf(box, world, size), sunk = y > box.y + 0.5;
+    if (box.y < world.top - 2 || y > world.floor - STEP_UP * size || (sunk && box.y + box.h < y + DEEP * size)) return [];
+    const room = roomAbove(y, world, size), kind = room.low ? { ...room, sunk } : room;
     const covered = world.windows.slice(0, n)
-      .filter((front) => front.y < box.y + 4 && front.y + front.h > box.y - 20 * size)
+      .filter((front) => front.y < y + 4 && front.y + front.h > y - 20 * size)
       .map((front) => [front.x, front.x + front.w]);
     return without([[Math.max(0, box.x), Math.min(world.w, box.x + box.w)]], covered)
       .filter(([x0, x1]) => x1 - x0 >= ROOM * size)
-      .map(([x0, x1]) => ({ id: box.id, x0, x1, y: box.y, left: box.x, right: box.x + box.w }));
+      .map(([x0, x1]) => ({ id: box.id, x0, x1, y, left: box.x, right: box.x + box.w, ...kind }));
   });
   return [floor, ...tops];
 }
@@ -65,7 +74,8 @@ export const surfaceUnder = (surfaces, id, x) => surfaces.find((s) => s.id === i
 const SCREEN = 'screen';
 /** The box whose side she climbs; the sides of the screen count too, a good way up. */
 export function wallBox(world, id, size) {
-  if (id !== SCREEN) return world.windows.find((box) => box.id === id);
+  const window = id !== SCREEN && world.windows.find((box) => box.id === id);
+  if (id !== SCREEN) return window && { ...window, goal: edgeOf(window, world, size) };
   return { id, x: world.w, y: world.floor - 170 * size, w: 0, h: 170 * size };
 }
 

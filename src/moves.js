@@ -4,12 +4,12 @@ import { HANG_DROP } from './poses.js';
 import { spring } from './springs.js';
 import { alongWith, FLOOR, surfaceUnder, wallBox } from './world.js';
 import { adjoins } from './things.js';
-import { addBit, begin, play, propOf, setMotion, sizeOf, withCat } from './state.js';
+import { addBit, begin, countedFrom, letsGo, play, propOf, setMotion, sizeOf, withCat } from './state.js';
 
 /** All lengths and speeds here are in dots, so she moves the same at every size. */
 export const GRAVITY = 950;
-const PACE = { sneak: 15, walk: 32, trot: 72, run: 150, crazy: 230 };
-const PUSH = { sneak: 60, walk: 90, trot: 220, run: 460, crazy: 950 }; // how quickly she gets faster and slower
+const PACE = { sneak: 15, creep: 34, walk: 32, trot: 72, run: 150, crazy: 230 };
+const PUSH = { sneak: 60, creep: 90, walk: 90, trot: 220, run: 460, crazy: 950 }; // how quickly she gets faster and slower
 export const MARGIN = 16; // dots she keeps from the sides of the screen
 const GATHER_TIME = 0.15; // bends her knees before every jump
 const PULL_TIME = 0.8;
@@ -23,7 +23,7 @@ const FALLING = [{ do: 'air' }, { do: 'stay', motion: 'land', secs: 0.36 }];
 /** The surface under her; the floor goes on past the sides of the screen, where she fetches her gifts. */
 export const standingOn = ({ cat }, { surfaces }) => surfaceUnder(surfaces, cat.on, cat.x) ?? (cat.on === FLOOR ? surfaces[0] : undefined);
 const isHeld = (state) => state.grip?.what === 'cat' && state.grip.moved;
-const loseHold = (state) => begin(setMotion(withCat(state, { on: null, aim: null, wall: null, grab: null, vx: 0, vy: 0, speed: 0 }), 'drop'), 'fall', FALLING);
+const loseHold = (state) => begin(setMotion(withCat(state, { on: null, aim: null, wall: null, grab: null, low: false, vx: 0, vy: 0, speed: 0 }), 'drop'), 'fall', FALLING);
 
 /** When a window goes past the side of the screen she stays on the part that can be seen. */
 function onScreen(x, { thing, left, right }, { w }, margin) {
@@ -35,6 +35,7 @@ function onScreen(x, { thing, left, right }, { w }, margin) {
 export function moveCat(state, tools) {
   if (isHeld(state)) return holdCat(state, tools);
   const { cat } = state;
+  if (cat.clasp) return dangleFrom(state, tools);
   if (cat.wall) return cling(state, tools);
   if (cat.on === null) return fly(state, tools);
   const same = tools.surfaces.find((s) => s.id === cat.on);
@@ -42,7 +43,18 @@ export function moveCat(state, tools) {
   const surface = surfaceUnder(tools.surfaces, cat.on, x) ?? (cat.on === FLOOR ? tools.surfaces[0] : undefined);
   if (!surface) return loseHold(state); // the window is gone
   const rode = Math.abs(surface.y - cat.y) + Math.abs(x - cat.x) > 0.1;
-  return withCat(rode ? { ...state, rode: state.clock } : state, { x, y: surface.y, left: surface.left, right: surface.right });
+  return withCat(rode ? { ...state, rode: state.clock } : state, { x, y: surface.y, left: surface.left, right: surface.right, low: surface.low === true });
+}
+
+export const PAW = 15; // dots from her middle to her paws when she hangs
+const TORN = 700;      // dots per second at which a toy is torn out of her paws
+/** Hangs from the toy in somebody's hand, wherever it goes, until it is pulled away or her feet are on the floor. */
+function dangleFrom(state, { world }) {
+  const { cat } = state, size = sizeOf(state), toy = propOf(state, cat.clasp);
+  const [vx, vy] = [clamp((toy?.vx ?? 0) * 0.3, -160 * size, 160 * size), 0];
+  const stands = toy && toy.y + HANG_DROP * size >= world.floor;
+  if (!toy?.held || stands || Math.hypot(toy.vx, toy.vy) > TORN * size) return setMotion(withCat(letsGo(state), { vx, vy }), 'drop');
+  return withCat(state, { x: toy.x - cat.facing * PAW * size, y: toy.y });
 }
 
 /** She hangs from the cursor by the scruff and swings like a pendulum. */
@@ -53,7 +65,7 @@ function holdCat(state, { dt }) {
   const f = 1 - Math.exp(-dt * 28); // her body follows the hand with a little delay
   const [x, y] = [cursor.x - cat.facing * 3 * size, cursor.y + 34 * size];
   return setMotion(withCat(state, {
-    x: cat.x + (x - cat.x) * f, y: cat.y + (y - cat.y) * f, on: null, aim: null, vx: 0, vy: 0, speed: 0,
+    x: cat.x + (x - cat.x) * f, y: cat.y + (y - cat.y) * f, on: null, low: false, aim: null, vx: 0, vy: 0, speed: 0,
     swing: goal + a * off + b * speed, swinging: c * off + d * speed,
   }), 'dangle');
 }
@@ -87,7 +99,7 @@ function fly(state, tools) {
   const under = reachable.reduce((best, s) => (!best || s.y < best.y ? s : best), undefined);
   if (under) return touchDown(state, under, x, vy, tools);
   if (y > tools.world.h + 200 * size) return touchDown(state, tools.surfaces[0], x, vy, tools);
-  const motion = cat.motion === 'drop' ? 'drop' : 'leap';
+  const motion = cat.motion === 'drop' || cat.motion === 'snatch' ? cat.motion : 'leap';
   return setMotion(withCat(state, { x, y, vy, vx: raw === x ? cat.vx : -cat.vx * 0.3, swing: 0 }), motion);
 }
 
@@ -105,20 +117,15 @@ function catchIt(state, grab, tools) {
   return holdEdge(state, ledge, cat.x);
 }
 
-const LEVELS = ['hipY', 'chestY', 'nfY', 'ffY', 'nhY', 'fhY', 'tailFloor'], WIDTHS = ['hipX', 'chestX', 'nfX', 'ffX', 'nhX', 'fhX'];
 /** From now on she belongs to the edge, but her body stays where it was and is pulled up by the springs. */
 function holdEdge(state, ledge, x) {
-  const { cat, pose } = state, size = sizeOf(state);
-  const [dx, dy] = [((cat.x - x) / size) * cat.facing, (cat.y - ledge.y) / size];
-  const moved = { ...pose };
-  for (const key of LEVELS) moved[key] = pose[key] - dy;
-  for (const key of WIDTHS) moved[key] = pose[key] + dx;
-  return play(setMotion({ ...withCat(state, { x, y: ledge.y, on: ledge.id, left: ledge.left, right: ledge.right, vx: 0, vy: 0, aim: null, wall: null, grab: null }), pose: moved }, 'hang'), 'claw', 0.3);
+  const held = withCat(countedFrom(state, x, ledge.y), { on: ledge.id, left: ledge.left, right: ledge.right, low: ledge.low === true, vx: 0, vy: 0, aim: null, wall: null, grab: null });
+  return play(setMotion(held, 'hang'), 'claw', 0.3);
 }
 
 function touchDown(state, surface, x, speed, { dice }) {
   const size = sizeOf(state), hard = clamp(speed / size / 700, 0, 1);
-  const landed = withCat(state, { x, y: surface.y, vx: 0, vy: 0, on: surface.id, left: surface.left, right: surface.right, swing: 0, swinging: 0, aim: null, grab: null, speed: 0 });
+  const landed = withCat(state, { x, y: surface.y, vx: 0, vy: 0, on: surface.id, left: surface.left, right: surface.right, low: surface.low === true, swing: 0, swinging: 0, aim: null, grab: null, speed: 0 });
   const heard = hard > 0.25 ? play(landed, 'thud', 0.25 + 0.5 * hard) : landed;
   if (hard < 0.35) return heard;
   return [-1, 1].reduce((next, side) => addBit(next, 'dust', x + side * 10 * size, surface.y - 2 * size,
@@ -153,7 +160,7 @@ function stopAt(step, goal, cat, low, high, size) {
 }
 
 function gaitOf(speed, pace, left) {
-  if (pace === 'sneak') return 'sneak';
+  if (pace === 'sneak' || pace === 'creep') return 'sneak';
   const fast = pace === 'run' || pace === 'crazy';
   if (fast && left < 13 && speed > 40) return 'skid';
   return fast && speed > 88 ? 'run' : speed > 44 ? 'trot' : 'walk';
@@ -178,7 +185,7 @@ export const MOVES = {
   go(state, step, tools) {
     const goal = goalOf(state, step), surface = standingOn(state, tools);
     if (goal === undefined || !surface || state.stepT > (step.secs ?? 30)) return [halt(state), true];
-    const size = sizeOf(state), { cat } = state, pace = step.pace ?? 'walk', dt = Math.min(tools.dt, 0.1);
+    const size = sizeOf(state), { cat } = state, pace = cat.low ? 'creep' : step.pace ?? 'walk', dt = Math.min(tools.dt, 0.1);
     const edge = step.off ? -70 * size : Math.min(MARGIN * size, (surface.x1 - surface.x0) / 2);
     const x = stopAt(step, goal, cat, surface.x0 + edge, surface.x1 - edge, size), left = Math.abs(x - cat.x);
     if (left <= 1) return [step.gap ? faceTo(halt(state), goal) : halt(state), true];
@@ -219,7 +226,7 @@ export const MOVES = {
     const whole = { ...here, x0: Math.min(here.x0, next.x0), x1: Math.max(here.x1, next.x1) };
     const [walked, done] = MOVES.go(state, step, { ...tools, surfaces: [whole] }), { x } = walked.cat;
     const there = x >= next.x0 && x <= next.x1 && (x < here.x0 || x > here.x1 || done);
-    const now = there ? withCat(walked, { on: next.id, y: next.y, left: next.left, right: next.right }) : walked;
+    const now = there ? withCat(walked, { on: next.id, y: next.y, left: next.left, right: next.right, low: next.low === true }) : walked;
     return [now, done || (step.pass === true && now.cat.on === next.id)];
   },
 

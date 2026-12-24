@@ -1,18 +1,19 @@
 import { COURSE, isFixed, TOPS } from './catalog.js';
 import { FLOOR, surfaceUnder, wallsOf } from './world.js';
 import { sizeOf, VOICES } from './state.js';
-import { HUNGRY, isNight, TIRED } from './needs.js';
+import { HUNGRY, isNight, NOBODY, TIRED } from './needs.js';
 import {
-  bedPlan, boxPlan, catnipPlan, coursePlan, cupPlan, eatPlan, effect, enjoyPlan, FOOD, giftPlan, huntPlan, lickPlan, napPlan, PREY, scalePlan, stay, walkTo, washPlan, zoomies,
+  bedPlan, boxPlan, catnipPlan, cosyPlan, coursePlan, cupPlan, eatPlan, effect, enjoyPlan, FOOD, giftPlan, huntPlan, lickPlan, napPlan, PREY, scalePlan, stay, walkTo, washPlan, zoomies,
 } from './plans.js';
 import { routeTo, toFloor } from './route.js';
 import { footOf } from './climbs.js';
 
-const NOBODY = 240; // seconds without the user after which she keeps quiet and rather sleeps
+const TOWEL_FIRST = 0.3, TOWEL_FIRST_AGAIN = 0.05; // how often she thinks of her towel first
 const mayMeow = (state, { world }) => state.clock > state.nextMeow && VOICES[state.settings.voice] && world.away < NOBODY;
 const onFloor = (state) => state.cat.on === FLOOR;
+const hereOf = (state, tools) => surfaceUnder(tools.surfaces, state.cat.on, state.cat.x);
 const hasRoom = (state, tools, dots) => {
-  const here = surfaceUnder(tools.surfaces, state.cat.on, state.cat.x);
+  const here = hereOf(state, tools);
   return here ? here.x1 - here.x0 > dots * sizeOf(state) : false;
 };
 const cursorOrNot = (dice) => ({ face: dice.chance(0.5) ? 'cursor' : undefined });
@@ -32,8 +33,8 @@ const IDEAS = [
   { name: 'stretch', weight: () => 0.9, plan: (s, t) => [stay('bow', 2.9), ...(t.dice.chance(0.6) ? [stay('stretch', 2.1)] : []), stay('stand', t.dice.between(0.5, 2))] },
   { name: 'wander', weight: (s, t) => (t.calm ? 1 : 3), plan: (s, t) => [...walkTo(s, t, t.dice.between(0.06, 0.94) * t.world.w, t.dice.chance(0.25) ? 'trot' : 'walk'), stay('sit', t.dice.between(2, 6))] },
   { name: 'pace', weight: (s, t) => (onFloor(s) || !hasRoom(s, t, 80) ? 0 : 1), plan: (s, t) => [{ do: 'go', x: s.cat.x + t.dice.between(-160, 160) * sizeOf(s) }, stay('sit', 3)] },
-  { name: 'climb', weight: (s, t) => (t.surfaces.length > 1 ? 2.4 : 0), plan: climbUp },
-  { name: 'comeDown', weight: (s) => (onFloor(s) ? 0 : 0.7), plan: (s, t) => [...toFloor(s, t, t.dice.between(0.1, 0.9) * t.world.w), stay('stand', 1)] },
+  { name: 'climb', weight: (s, t) => (t.surfaces.some((one) => one.id !== FLOOR && !one.sunk) ? 2.4 : t.surfaces.length > 1 ? 1.4 : 0), plan: climbUp },
+  { name: 'comeDown', weight: (s, t) => (onFloor(s) ? 0 : hereOf(s, t)?.sunk ? 4 : 0.7), plan: (s, t) => [...toFloor(s, t, t.dice.between(0.1, 0.9) * t.world.w), stay('stand', 1)] },
   { name: 'sleep', weight: sleepiness, plan: (s, t) => { const bed = bedOf(s, t); return bed ? bedPlan(s, bed, t, t.dice.between(180, 600)) : napPlan(s, t, t.dice.between(180, 600)); } },
   { name: 'knead', weight: (s) => 0.4 + 0.6 * s.needs.love, plan: (s, t) => [stay('knead', t.dice.between(5, 11)), stay('loaf', t.dice.between(8, 20))] },
   { name: 'belly', weight: (s, t) => (onFloor(s) ? 0.6 + (t.calm ? 0 : 0.5) : 0), plan: (s, t) => [stay('flop', 2.5), stay('roll', 2.5), stay('belly', t.dice.between(4, 9)), stay('flop', 4)] },
@@ -43,7 +44,7 @@ const IDEAS = [
   { name: 'tail', loud: true, weight: (s) => (onFloor(s) ? 0.3 : 0), plan: () => [{ do: 'spin', secs: 2.6 }, effect('bit', { kind: 'puzzled' }), stay('sit', 3)] },
   { name: 'sneeze', weight: () => 0.2, plan: () => [stay('sneeze', 0.72), effect('say', { sound: 'sneeze' }), stay('sneeze', 0.5), stay('shake', 0.9), stay('sit', 2)] },
   { name: 'ghost', weight: () => 0.35, plan: () => [effect('bit', { kind: 'alert' }), stay('stareAway', 5)] },
-  { name: 'cup', loud: true, weight: (s, t) => (onFloor(s) || !hasRoom(s, t, 90) || s.props.some((p) => p.kind === 'cup') ? 0 : 1), plan: cupPlan },
+  { name: 'cup', loud: true, weight: (s, t) => (onFloor(s) || s.cat.low || !hasRoom(s, t, 90) || s.props.some((p) => p.kind === 'cup') ? 0 : 1), plan: cupPlan },
   { name: 'loveYou', weight: (s) => 0.8 * s.needs.love, plan: () => [stay('love', 2.6, { face: 'cursor' }), effect('hearts', { count: 1 }), stay('sit', 2)] },
   { name: 'visitor', loud: true, weight: (s, t) => (isNight(t.world.hour) || s.props.some((p) => p.kind === 'butterfly') ? 0 : 0.25), plan: () => [effect('visitor'), stay('sit', 2)] },
   { name: 'askFood', loud: true, weight: (s) => (s.needs.food < HUNGRY ? 3 : 0), plan: (s, t) => [...toFloor(s, t, s.cursor.x), { do: 'go', follow: 'cursor', gap: 30, pace: 'trot', secs: 6 },
@@ -88,7 +89,7 @@ export function nextIdea(state, tools) {
   const catnip = state.props.find((p) => p.kind === 'catnip' && wants(state, p, tools));
   if (catnip) return { name: 'catnip', plan: catnipPlan(state, catnip, tools) };
   const news = state.props.findLast((p) => p.fresh && canReach(state, p, tools));
-  if (news) return { name: news.kind === 'towel' ? 'towel' : 'new', plan: [effect('known'), ...(news.kind === 'towel' ? bedPlan(state, news, tools, dice.between(90, 300)) : enjoyPlan(state, news, tools))] };
+  if (news) return { name: news.kind === 'towel' ? 'towel' : 'new', plan: [effect('known'), ...(news.kind === 'towel' ? cosyPlan(state, news, tools, dice.between(90, 300)) : enjoyPlan(state, news, tools))] };
   if (mayMeow(state, tools) && !calm) return { name: 'meow', plan: [effect('meow'), stay('meow', 0.9), stay('sit', 2)] };
   if (state.clock > state.nextGift && world.away < 60) return { name: 'gift', plan: giftPlan(state, dice.pick(['note', 'note', 'rose', 'leaf']), tools) };
   const prey = state.props.find((p) => PREY.includes(p.kind) && !p.hidden && dice.chance(p.interest * (state.needs.energy > 0.15 ? 0.95 : 0.2)));
@@ -96,7 +97,7 @@ export function nextIdea(state, tools) {
   const box = state.props.find((p) => p.kind === 'box' && canReach(state, p, tools));
   if (box && dice.chance(state.recent.includes('box') ? 0.08 : 0.6)) return { name: 'box', plan: boxPlan(state, box, tools) };
   const towel = state.props.find((p) => p.kind === 'towel' && canReach(state, p, tools));
-  if (towel && dice.chance(state.recent.includes('towel') ? 0.05 : 0.5)) return { name: 'towel', plan: bedPlan(state, towel, tools, dice.between(90, 300)) };
+  if (towel && dice.chance(state.recent.includes('towel') ? TOWEL_FIRST_AGAIN : TOWEL_FIRST)) return { name: 'towel', plan: cosyPlan(state, towel, tools, dice.between(90, 300)) };
   const idea = dice.weighted(IDEAS.map((item) => ({
     ...item, weight: item.weight(state, seen) * (item.loud && calm ? 0.1 : 1) * (state.recent.includes(item.name) ? 0.25 : 1),
   })));

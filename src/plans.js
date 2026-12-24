@@ -1,7 +1,7 @@
 import { FLOOR, wallsOf } from './world.js';
 import { bodyPoint, sizeOf } from './state.js';
 import { COURSE } from './catalog.js';
-import { DIGESTING, ENOUGH_MEALS, FULL } from './needs.js';
+import { DIGESTING, ENOUGH_MEALS, FULL, isDrowsy } from './needs.js';
 import { standingOn } from './moves.js';
 import { climbUpon, routeTo } from './route.js';
 import { footOf } from './climbs.js';
@@ -56,12 +56,17 @@ export function lickPlan(state, treat, tools) {
   return [...routeTo(state, tools, below.id, treat.x), chase(treat.id, 19, 'run', { secs: 3 }), { do: 'lick', id: treat.id }];
 }
 
+export const SNATCH = Object.freeze({ lowest: 62, highest: 190 }); // dots above her feet at which she jumps up and hangs from a toy
+
 export function huntPlan(state, prey, tools) {
   const { dice, surfaces } = tools, size = sizeOf(state);
   const below = prey.on ? { id: prey.on } : surfaceBelow(surfaces, prey.x, prey.y, 110 * size);
   const way = routeTo(state, tools, below.id, prey.x, 'run'), ground = surfaces.find((s) => s.id === below.id)?.y ?? state.cat.y;
   const high = (ground - prey.y) / size, far = way.length ? 99 : Math.abs(prey.x - state.cat.x) / size;
   const run = far > 58 ? [chase(prey.id, 62, 'run', { secs: 3 }), ...(dice.chance(0.5) ? [chase(prey.id, 48, 'sneak', { secs: 1.5 })] : [])] : [];
+  if (prey.kind === 'feather' && prey.held && high >= SNATCH.lowest && high <= SNATCH.highest) {
+    return [...way, chase(prey.id, 26, far > 58 ? 'run' : 'trot', { secs: 3 }), stay('stalk', dice.between(0.4, 1.1), { face: prey.id }), { do: 'snatch', id: prey.id }, { do: 'air' }, stay('land', 0.36), stay('sit', dice.between(0.5, 1.8), { face: prey.id })];
+  }
   if (high > 150) return [...way, ...run, ...(prey.kind === 'butterfly' ? [stay('chatter', 2.4, { face: prey.id })] : []), stay('beg', dice.between(1, 2.2), { face: prey.id })];
   return [
     ...way, ...run, stay('stalk', dice.between(0.5, 1.3), { face: prey.id }),
@@ -78,11 +83,35 @@ export function boxPlan(state, box, tools) {
   ];
 }
 
+/** Onto the middle of her towel or cushion: { way, top }, or null when there is nothing to get onto. */
+function ontoBed(state, bed, tools) {
+  const top = bed.kind === 'towel' ? null : tools.surfaces.filter((s) => s.thing === bed.id).at(-1), on = top ? top.id : bed.on;
+  if (!on || top === undefined) return null;
+  return { top, way: [...routeTo(state, tools, on, bed.x), bed.kind === 'towel' ? { do: 'go', follow: bed.id, pace: 'walk' } : go(bed.x)] };
+}
+
 /** Treads her towel or cushion until it is just right, then curls up in the middle. */
 export function bedPlan(state, bed, tools, secs) {
-  const top = bed.kind === 'towel' ? null : tools.surfaces.filter((s) => s.thing === bed.id).at(-1), on = top ? top.id : bed.on;
-  if (!on || top === undefined) return [stay('sit', 1)];
-  return [...routeTo(state, tools, on, bed.x), bed.kind === 'towel' ? { do: 'go', follow: bed.id, pace: 'walk' } : go(bed.x), ...settle(state, tools, secs, isLong(top, sizeOf(state))), ...wakeUp(tools.dice)];
+  const onto = ontoBed(state, bed, tools);
+  return onto ? [...onto.way, ...settle(state, tools, secs, isLong(onto.top, sizeOf(state))), ...wakeUp(tools.dice)] : [stay('sit', 1)];
+}
+
+/** What she does on a soft place while she is awake; the last ones need a long one. */
+const AT_EASE = [
+  (dice) => [stay('knead', dice.between(3, 7)), stay('loaf', dice.between(10, 30))],
+  (dice) => [stay('loaf', dice.between(8, 22)), ...washPlan({ dice }, 1), stay('loaf', dice.between(4, 12))],
+  (dice) => [stay('knead', dice.between(4, 8)), stay('love', 2.6, { face: 'cursor' }), stay('front', dice.between(4, 10))],
+  (dice) => [stay('flop', dice.between(4, 9)), stay('roll', 2.5), stay('belly', dice.between(4, 9)), stay('flop', 4)],
+  (dice) => [stay('stretch', 2.1), stay('sploot', dice.between(8, 24))],
+];
+const COMPACT = 3;
+
+/** On her towel or cushion: she sleeps when she is tired, and else she makes herself comfortable for a while. */
+export function cosyPlan(state, bed, tools, secs) {
+  const { dice } = tools, onto = ontoBed(state, bed, tools);
+  if (!onto || isDrowsy(state, tools)) return bedPlan(state, bed, tools, secs);
+  const rest = dice.pick(isLong(onto.top, sizeOf(state)) ? AT_EASE : AT_EASE.slice(0, COMPACT));
+  return [...onto.way, { do: 'spin', slow: true, secs: 1.86, from: state.cat.facing }, ...rest(dice), ...(dice.chance(0.4) ? [stay('bow', 2.9)] : [])];
 }
 
 const nextTo = (state, x, on) => ({ ...state, cat: { ...state.cat, x, on } });
@@ -156,18 +185,18 @@ export function coursePlan(state) {
 const ENJOY = {
   post: (state, thing, tools) => [...clawAt(state, thing, tools, 'trot', tools.dice.between(2.5, 4.5)), stay('shake', 0.9)],
   tower: (state, thing, tools) => [...upAndOver(state, thing, tools, 'trot'), stay('front', 4), stay('loaf', tools.dice.between(15, 60))],
-  house: (state, thing, tools) => (tools.dice.chance(0.75) ? housePlan(state, thing, tools) : bedPlan(state, thing, tools, tools.dice.between(40, 160))),
+  house: (state, thing, tools) => (tools.dice.chance(0.75) ? housePlan(state, thing, tools) : cosyPlan(state, thing, tools, tools.dice.between(40, 160))),
   steps: (state, thing, tools) => [...upAndOver(state, thing, tools, 'trot'), stay('front', tools.dice.between(4, 10))],
   scratcher: (state, thing, tools) => scratcherPlan(state, thing, tools, 'trot', tools.dice.between(2.5, 4.5)),
-  hammock: (state, thing, tools) => bedPlan(state, thing, tools, tools.dice.between(60, 240)),
+  hammock: (state, thing, tools) => cosyPlan(state, thing, tools, tools.dice.between(60, 240)),
   shelf: (state, thing, tools) => [...routeTo(state, tools, thing.id, thing.x), stay('sit', 2), stay('perch', tools.dice.between(10, 35))],
   bridge: (state, thing, tools) => [...upAndOver(state, thing, tools, 'walk'), stay('lookDown', 1.6), go(thing.x), stay('sit', tools.dice.between(3, 9))],
   tunnel: (state, thing, tools) => through(state, thing, tools, 'trot'),
   hoop: (state, thing, tools) => through(state, thing, tools, 'trot'),
-  cushion: (state, thing, tools) => bedPlan(state, thing, tools, tools.dice.between(60, 240)),
+  cushion: (state, thing, tools) => cosyPlan(state, thing, tools, tools.dice.between(60, 240)),
   tree(state, thing, tools) {
     if (tools.dice.chance(0.55)) return [...reach(state, tools, thing, 'trot'), chase(thing.id, 19, 'trot'), stay('claw', tools.dice.between(2.5, 4.5), { face: thing.id, sound: 'claw' }), stay('shake', 0.9)];
-    return [...bedPlan(state, thing, tools, tools.dice.between(40, 200))];
+    return cosyPlan(state, thing, tools, tools.dice.between(40, 200));
   },
   plant: (state, thing, tools) => [...reach(state, tools, thing, 'walk'), chase(thing.id, 25, 'walk'), stay('sniff', 2.6, { face: thing.id }),
     ...(tools.dice.chance(0.4) ? [stay('sneeze', 0.72), effect('say', { sound: 'sneeze' }), stay('sneeze', 0.5), stay('shake', 0.9)] : [effect('hearts', { count: 1 }), stay('love', 2.4)])],

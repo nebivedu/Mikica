@@ -21,7 +21,7 @@ jobs:
       - name: Build
         run: node tools/build.mjs && bash mac/build.sh
       - name: A day at the desk
-        run: bash tools/busy/speed.sh
+        run: bash tools/busy/third.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:

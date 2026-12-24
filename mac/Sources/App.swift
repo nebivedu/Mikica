@@ -20,6 +20,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var tug = 0.0
     private var clicked = false
     private var care: CarePanel?
+    private var welcome: Welcome?
     private var link: AnyObject? // a CADisplayLink, which macOS 13 does not have yet
     private var hidden = false
     private var pausedAt: Date?
@@ -56,6 +57,7 @@ final class App: NSObject, NSApplicationDelegate {
         stage.show()
         store.log("Started on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         tick()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in MainActor.assumeIsolated { self?.greet() } } // when she has come in
         obeyArguments()
     }
 
@@ -80,7 +82,7 @@ final class App: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.store.log("Asked for \(id), cursor: \(Int(self.desktop.cursor.x)), \(Int(self.desktop.cursor.y)), visible: \(self.stage.isVisible)")
-                    self.choose(String(id))
+                    if id.hasPrefix("app.page.") { self.care?.turn(to: String(id.dropFirst(9))) } else { self.choose(String(id)) }
                 }
             }
         }
@@ -93,7 +95,7 @@ final class App: NSObject, NSApplicationDelegate {
         let now = ProcessInfo.processInfo.systemUptime, wanted = due
         touch.settle()
         care?.settle()
-        let world = desktop.world(resting: resting, away: awayBefore, tug: tug, busy: !stage.isVisible || care?.isOpen == true, clicked: clicked)
+        let world = desktop.world(resting: resting, away: awayBefore, tug: tug, busy: !stage.isVisible || care?.isOpen == true, clicked: clicked, covered: !stage.isVisible)
         awayBefore = nil
         tug = 0
         clicked = false
@@ -277,12 +279,37 @@ final class App: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var belowStatus: NSPoint? {
+        status?.button?.window.map { NSPoint(x: max($0.frame.maxX, $0.frame.minX + 200), y: $0.frame.minY - 6) }
+    }
+
     private func openCareFromStatus() {
-        guard let bar = status?.button?.window?.frame else { return }
-        openCare(at: NSPoint(x: max(bar.maxX, bar.minX + 200), y: bar.minY - 5))
+        if let place = belowStatus { openCare(at: place) }
+    }
+
+    /// The first time, she says who she is.
+    private func greet() {
+        guard !hidden, pausedAt == nil, care?.isOpen != true, let engine, let words = engine.care()?.welcome, let place = belowStatus,
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(place) }) ?? desktop.screen else { return }
+        let card = Welcome(words, picture: engine.picture) { [weak self] show in
+            self?.endWelcome()
+            if show { self?.openCareFromStatus() }
+        }
+        welcome = card
+        card.open(corner: place, on: screen.visibleFrame)
+    }
+
+    private func endWelcome() {
+        guard let card = welcome else { return }
+        welcome = nil
+        card.close()
+        engine?.choose("met")
+        savedAt = .distantPast // remember it with the next picture
+        if !hidden { schedule(0) }
     }
 
     private func openCare(at corner: NSPoint) {
+        endWelcome()
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(corner) }) ?? desktop.screen else { return }
         care?.open(corner: corner, on: screen.visibleFrame)
         schedule(0)
@@ -357,7 +384,10 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func set(hidden wanted: Bool) {
         hidden = wanted
+        status?.button?.appearsDisabled = wanted
         if wanted {
+            endWelcome()
+            care?.close()
             timer?.cancel()
             run(link: false)
             sounds?.set(purr: 0)
@@ -368,6 +398,7 @@ final class App: NSObject, NSApplicationDelegate {
             last = ProcessInfo.processInfo.systemUptime
             stage.show()
             tick()
+            care?.refresh(now: true)
         }
     }
 
@@ -411,6 +442,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         watch(screens, NSWorkspace.screensDidSleepNotification) { [weak self] in self?.pause(.asleep) }
         watch(screens, NSWorkspace.screensDidWakeNotification) { [weak self] in self?.resume(.asleep) }
+        watch(screens, NSWorkspace.activeSpaceDidChangeNotification) { [weak self] in self?.schedule(0.05) } // back from a full screen app
         watch(session, Notification.Name("com.apple.screenIsLocked")) { [weak self] in self?.pause(.locked) }
         watch(session, Notification.Name("com.apple.screenIsUnlocked")) { [weak self] in self?.resume(.locked) }
         watch(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] in

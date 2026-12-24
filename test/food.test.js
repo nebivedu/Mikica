@@ -47,7 +47,7 @@ for (const kind of ['churu', 'feather']) {
     const held = live(hungry(), 0.6, { world: at(500, 700, { pressed: true }), events: pull(id, 500, 700) });
     assert.ok(Math.abs(held.props[0].x - 500) < 40, 'it is in the hand');
     const let_go = live(held, 0.05, { world: at(500, 700), events: [{ type: 'up' }] });
-    const later = live(let_go, 2, { world: at(1200, 300) });
+    const later = live(let_go, 4, { world: at(1200, 300), until: (s) => foods(s, kind)[0]?.on === 'floor' });
     const [thing] = foods(later, kind);
     assert.ok(thing && Math.abs(thing.x - 1200) > 300, 'it no longer follows the cursor');
     assert.equal(thing.on, 'floor');

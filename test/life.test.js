@@ -86,7 +86,7 @@ for (const toy of ['yarn', 'mouse', 'laser', 'feather', 'butterfly']) {
 }
 
 test('she kneads her towel, naps on it, and goes back to it when asked to sleep', () => {
-  const napping = ask(settled(), 'place.towel', 200, { until: (s) => s.doing === 'towel' && s.cat.motion === 'sleep' });
+  const tired = settled(), napping = ask({ ...tired, needs: { ...tired.needs, energy: 0.35 } }, 'place.towel', 200, { until: (s) => s.doing === 'towel' && s.cat.motion === 'sleep' });
   const towel = napping.props.find((p) => p.kind === 'towel');
   assert.ok(Math.abs(napping.cat.x - towel.x) < 6, 'in the middle of it');
   const elsewhere = { ...napping, plan: [], cat: { ...napping.cat, x: 1200, motion: 'sit' } };

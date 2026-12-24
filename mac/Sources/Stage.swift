@@ -16,7 +16,7 @@ final class Stage {
     private var size = CGSize.zero
     private var scale: CGFloat = 2
 
-    /// False while a full screen app or video covers the desktop.
+    /// False while a full screen app or video is in front, where she does not go.
     var isVisible: Bool { panel.occlusionState.contains(.visible) }
 
     static func makePanel() -> NSPanel {
@@ -28,8 +28,7 @@ final class Stage {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        if CommandLine.arguments.contains("--trial-full") { panel.collectionBehavior.insert(.fullScreenNone) } // a trial: stay away from full screen apps
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone] // nobody wants a cat in front of a film
         return panel
     }
 

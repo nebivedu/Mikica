@@ -58,7 +58,7 @@ function supportOf(state, prop, others, { base, ledges }) {
 function followCursor(state, prop, { dt }) {
   if (prop.kind !== 'feather') return { x: state.cursor.x, y: state.cursor.y };
   const size = sizeOf(state), step = Math.min(dt, 0.05);
-  const [tx, ty] = [state.cursor.x, state.cursor.y + 30 * size];
+  const [tx, ty] = [state.cursor.x, state.cursor.y + (state.cat.clasp === prop.id ? 42 : 30) * size]; // she pulls it down a little
   const [vx, vy] = [prop.vx * (1 - 3.2 * step) + (tx - prop.x) * 38 * step, prop.vy * (1 - 3.2 * step) + (ty - prop.y) * 60 * step];
   return { vx, vy, x: prop.x + vx * step, y: prop.y + vy * step };
 }
@@ -69,7 +69,7 @@ function fall(state, prop, others, { dt, base, world }) {
   const vy = prop.vy + GRAVITY * size * step, wanted = prop.x + prop.vx * step;
   const x = clamp(wanted, 8 * size, world.w - 8 * size), y = prop.y + vy * step;
   const vx = x === wanted ? prop.vx : -prop.vx * 0.6;
-  const surfaces = [...base, ...others.filter((other) => !other.hidden).flatMap((other) => topsOf(other, size))];
+  const surfaces = [...base.filter((s) => !s.sunk), ...others.filter((other) => !other.hidden).flatMap((other) => topsOf(other, size))];
   const under = vy > 0 ? surfaces.filter((s) => (prop.y <= s.y + 1 || s.id === FLOOR) && y >= s.y && (s.id === FLOOR || (x >= s.x0 && x <= s.x1)))
     .reduce((best, s) => (!best || s.y < best.y ? s : best), undefined) : undefined;
   if (!under) return { x, y, vy, vx, angle: prop.angle + (vx * step) / (8 * size) };

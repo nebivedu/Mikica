@@ -33,9 +33,11 @@ enum SelfTest {
         let sorted = times.sorted()
         let middle = (sorted.isEmpty ? 1 : sorted[sorted.count / 2]) * 1000, slow = (sorted.isEmpty ? 1 : sorted[sorted.count * 99 / 100]) * 1000
         print(String(format: "     one moment takes %.2f ms, 99%% are under %.2f ms", middle, slow))
-        check("a moment is short enough", middle < 8)
+        check("a moment is short enough, so the script is compiled", middle < 6)
         check("the menu is there", engine.menu().count > 10)
-        check("the panel has a picture for everything", panel(engine))
+        let wrong = panel(engine)
+        wrong.forEach { print("     \($0)") }
+        check("the panel has a picture for everything, and all of it fits (Liquid Glass: \(Glass.isLiquid))", wrong.isEmpty)
         check("she can be saved", engine.save()?.contains("needs") == true)
         check("the desktop can be read", Desktop().world(resting: true, away: nil)["windows"] is [[String: Any]])
         check("panel lets clicks through, then takes them", clicks())
@@ -43,10 +45,20 @@ enum SelfTest {
         return failures == 0 ? 0 : 1
     }
 
-    private static func panel(_ engine: Engine) -> Bool {
-        guard let care = engine.care(), engine.picture(care.face) != nil, care.needs.count == 4, !care.rows.isEmpty, !care.actions.isEmpty else { return false }
-        let panel = CarePanel(CarePanel.Links(care: { engine.care() }, picture: { engine.picture($0) }, choose: { _ in }, pull: { _ in }, drop: {}, isOn: { $0.checked }, isHidden: { false }))
-        return care.tabs.count == 6 && care.tabs.allSatisfy { panel.test(page: $0.id) }
+    /// What is wrong with the panel, in both languages, with things out and one of them just put away.
+    private static func panel(_ engine: Engine) -> [String] {
+        let world: [String: Any] = ["w": 1440.0, "h": 900.0, "floor": 830.0, "top": 25.0, "away": 5.0, "hour": 14.0, "cursor": ["x": 700.0, "y": 700.0], "windows": [[String: Any]]()]
+        return ["en", "sl"].flatMap { language -> [String] in
+            for id in ["lang.\(language)", "place.cushion", "place.cushion", "place.house", "climb.shelf", "decor.plant", "feed.fish", "play.yarn", "away.cushion"] {
+                engine.choose(id)
+                _ = engine.tick(world: world, seconds: 0.03)
+            }
+            guard let care = engine.care(), engine.picture(care.face) != nil, care.needs.count == 4, care.tabs.count == 6, care.undo != nil, let hello = care.welcome,
+                  care.tabs.contains(where: { $0.items.contains { $0.count > 0 && $0.away != nil } }) else { return ["\(language): the panel is not complete"] }
+            let panel = CarePanel(CarePanel.Links(care: { engine.care() }, picture: { engine.picture($0) }, choose: { _ in }, pull: { _ in }, drop: {}, isOn: { $0.checked }, isHidden: { false }))
+            _ = Welcome(hello, picture: engine.picture) { _ in }
+            return (care.tabs.map(\.id) + ["settings"]).flatMap { panel.test(page: $0) }.map { "\(language): \($0)" }
+        }
     }
 
     private static func clicks() -> Bool {

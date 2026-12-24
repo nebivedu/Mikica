@@ -1,11 +1,11 @@
 import { clamp } from './raster.js';
 import { CYCLES } from './gaits.js';
 import { pushed } from './motions.js';
-import { faceTo, launch, MARGIN } from './moves.js';
+import { faceTo, GRAVITY, launch, MARGIN, PAW } from './moves.js';
 import {
-  addBit, addProp, begin, bodyPoint, dropProp, need, play, propOf, setMotion, setProp, sizeOf, VOICES, withCat,
+  addBit, addProp, begin, bodyPoint, countedFrom, dropProp, letsGo, need, play, propOf, setMotion, setProp, sizeOf, VOICES, withCat,
 } from './state.js';
-import { crazyPlan, FOOD, mouthAt, piecePlan, stay } from './plans.js';
+import { crazyPlan, FOOD, mouthAt, piecePlan, SNATCH, stay } from './plans.js';
 import { ENOUGH_MEALS, HUNGRY } from './needs.js';
 
 const effectOf = (what, more) => ({ do: 'effect', what, ...more });
@@ -112,7 +112,44 @@ function toyPlace(state, t) {
   return ['swipe', 24 + 26 * (t - 3.9), 5];
 }
 
+const GRASP = 15, REACH_UP = 46; // dots around her paws in which she gets hold of a toy, and how high they are above her feet
+/** Off the floor so that her paws are at the toy when she is as high as she gets. */
+function jumpAt(state, toy, { world, dice }) {
+  const { cat } = state, size = sizeOf(state), rise = clamp((cat.y - toy.y) / size - REACH_UP + 6, 10, SNATCH.highest - REACH_UP + 6);
+  const secs = Math.sqrt((2 * rise) / GRAVITY), facing = toy.x > cat.x ? 1 : -1;
+  const x = clamp(toy.x + toy.vx * secs * 0.5, MARGIN * size, world.w - MARGIN * size) - facing * PAW * size;
+  const up = withCat(state, { facing, vx: clamp((x - cat.x) / secs, -260 * size, 260 * size), vy: -Math.sqrt(2 * GRAVITY * rise) * size, on: null, low: false, aim: null, grab: null, speed: 0, motion: 'snatch', motionT: 0 });
+  return { ...play(up, 'hop', 0.3), memo: { until: dice.between(0.9, 1.7) } };
+}
+
+/** She has it: from now on she hangs from it. Close to the floor she only bats it. */
+function grasp(state, toy, { world }) {
+  const size = sizeOf(state), low = toy.y + (SNATCH.lowest - 8) * size > world.floor;
+  const had = play(need(setProp(state, toy.id, { interest: toy.interest * 0.85 }), { fun: 0.08, energy: -0.012 }), 'chirp', 0.5);
+  if (low) return had;
+  const hung = withCat(countedFrom(had, toy.x - state.cat.facing * PAW * size, toy.y), { clasp: toy.id, vx: 0, vy: 0, motion: 'hang', motionT: 0 });
+  return { ...hung, memo: { until: state.memo.until, since: state.clock } };
+}
+
 export const ACTS = {
+  /** Jumps up at a toy that somebody holds above her, and hangs from it for a moment. */
+  snatch(state, step, tools) {
+    const { cat, memo } = state, size = sizeOf(state), toy = propOf(state, step.id);
+    if (memo?.since !== undefined) {
+      if (cat.clasp && state.clock - memo.since < memo.until) return [state, false];
+      return [cat.clasp ? setMotion(withCat(letsGo(state), { vx: 0, vy: 0 }), 'drop') : state, true];
+    }
+    if (!toy?.held) return [state, true];
+    if (!memo) {
+      if (cat.on === null || (cat.y - toy.y) / size > SNATCH.highest + 20) return [state, true];
+      if (state.stepT < 0.15) return [setMotion(faceTo(state, toy.x), 'gather'), false];
+      return [jumpAt(state, toy, tools), false];
+    }
+    const paws = { x: cat.x + cat.facing * PAW * size, y: cat.y - REACH_UP * size };
+    if (Math.hypot(toy.x - paws.x, toy.y - paws.y) < GRASP * size) { const got = grasp(state, toy, tools); return [got, !got.cat.clasp]; }
+    return [cat.motion === 'snatch' && cat.vy > 40 * size ? setMotion(state, 'leap') : state, cat.on !== null];
+  },
+
   /** The rest of the plan is made only now, for how things are now. */
   plan: (state, _, tools) => [{ ...state, plan: [state.plan[0], ...crazyPlan(state, tools)] }, true],
 

@@ -6,7 +6,8 @@ import { createDice } from '../src/rng.js';
 import { climbsOf } from '../src/climbs.js';
 import { surfacesWith } from '../src/things.js';
 import { ledgesOf, surfacesOf } from '../src/world.js';
-import { createState, HOUR, setProp, sizeOf, writeSaved } from '../src/state.js';
+import { stay } from '../src/plans.js';
+import { addProp, createState, HOUR, setProp, sizeOf, writeSaved } from '../src/state.js';
 import { WIDE } from '../src/spots.js';
 import { NOTES } from '../src/words.js';
 import { box, choose, desk, doing, DT, handAt, live, placed } from './help.mjs';
@@ -33,6 +34,32 @@ test('she does not fall asleep on the title bar of a big window, and keeps off i
   assert.ok(Math.min(...landing, ...walking) >= 120, `she goes to ${Math.min(...landing, ...walking).toFixed(0)}, onto the buttons`);
 });
 
+test('asked to sleep on a title bar, or when the window grows under her, she sleeps somewhere else', () => {
+  const asked = live(onTop(), 20, { world: under(), events: choose('ask.sleep'), until: (s) => s.cat.motion === 'sleep' });
+  assert.deepEqual([asked.cat.motion, asked.cat.on], ['sleep', 'floor']);
+  const small = desk({ windows: [box({ id: 'big' })], cursor: { x: 700, y: 700 } });
+  const asleep = live(doing(placed({ x: 700, y: 500, on: 'big', motion: 'sleep' }), stay('sleep', 600, { nap: 1 })), 2, { world: small });
+  const later = live(asleep, 25, { world: under(), until: (s) => s.cat.motion === 'sleep' && s.cat.on === 'floor' });
+  assert.deepEqual([later.cat.motion, later.cat.on], ['sleep', 'floor']);
+  const towel = addProp(onTop(), 'towel', 700, onTop().cat.y, { on: 'big' }), soft = live(towel, 40, { world: under(), events: choose('ask.sleep'), until: (s) => s.cat.motion === 'sleep' });
+  assert.equal(live(soft, 20, { world: under() }).cat.motion, 'sleep', 'on her towel she may stay');
+});
+
+test('she does not slide behind a toy that keeps moving, but she does up to one that lies still', () => {
+  const chase = (cursorX) => { const kinds = { skid: 0, all: 0 }; let s = live(placed({ x: 300 }), 0.2, { world: handAt(700, 800), events: choose('play.laser') });
+    for (let n = 0; n < 40 / DT; n++) { s = live(s, DT, { world: handAt(cursorX(n * DT), 800) }); kinds.all++; if (s.cat.motion === 'skid') kinds.skid++; } return kinds.skid * DT; };
+  assert.ok(chase((t) => 700 + 330 * Math.sin(t * 0.4)) < 1, 'she glides behind the laser');
+  const run = []; live(doing(placed({ x: 200 }), { do: 'go', x: 900, pace: 'run' }), 8, { each: (s) => run.push(s.cat.motion) });
+  assert.ok(run.includes('skid'), 'she no longer slides at all');
+});
+
+test('a click on her box while she is in it does not throw her out', () => {
+  const world = desk(), start = live(addProp(placed({ x: 700 }), 'box', 700, 830), 0.2, { world }), id = start.props[0].id;
+  const inside = live(doing(start, { do: 'inBox', id, secs: 20 }), 2, { world }), at = { x: 731, y: 806 };
+  const after = live(inside, 1, { world: handAt(at.x, at.y), events: [{ type: 'down', target: id, ...at }, { type: 'up', ...at }] });
+  assert.equal(after.plan[0].do, 'inBox');
+});
+
 test('a toy that somebody moves about is never boring', () => {
   for (const kind of ['laser', 'feather']) {
     const world = handAt(900, 760), held = live(placed(), 0.2, { world, events: choose(`play.${kind}`) }), id = held.props[0].id;
@@ -47,7 +74,8 @@ test('rested she only dozes for a moment, tired she sleeps long', () => {
   const naps = (energy, more = {}) => ideas(with_(placed(), { energy }), desk({ away: 1, ...more }), 900).filter(({ name }) => name === 'sleep').map(({ plan }) => plan.find(({ motion }) => motion === 'sleep').secs);
   const [rested, tired, alone] = [naps(0.95), naps(0.1), naps(0.95, { away: 900 })];
   assert.ok(rested.length < tired.length / 4, `rested ${rested.length} naps, tired ${tired.length}`);
-  assert.ok(Math.max(0, ...rested) <= 200, `rested she sleeps ${Math.max(...rested).toFixed(0)} s`);
+  const calm = naps(0.8, { away: 1 }).concat(ideas(busyHand(with_(placed(), { energy: 0.85 }), 60), desk({ away: 1 }), 3000).filter(({ name }) => name === 'sleep').map(({ plan }) => plan.find(({ motion }) => motion === 'sleep').secs));
+  assert.ok(calm.length > 0 && Math.max(...calm) <= 60 + 0.2 * 1800, `${calm.length} naps of up to ${Math.max(...calm).toFixed(0)} s`);
   assert.ok(Math.max(...tired) > 400 && Math.max(...alone) > 400);
 });
 
@@ -71,6 +99,14 @@ test('she can be put on a window even when the hand is a little too low', () => 
     const carried = { ...placed({ x: 700, y: feet, on: null, motion: 'dangle' }), grip: { what: 'cat', moved: true, x: 700, y: 400 }, cursor: { x: 704, y: feet - 51, vx: 0, vy: 0, still: 1 }, pressed: true };
     const put = live(carried, 1.5, { world: handAt(704, feet - 51, windows), events: [{ type: 'up' }] });
     assert.equal(put.cat.on, id, `${off} points below the edge at ${y}`);
+  }
+});
+
+test('put down on a small window she does not jump up to the big one behind it', () => {
+  for (const [y, off] of [[110, -12], [110, -4], [125, -4], [135, -12], [135, 6]]) {
+    const windows = [box({ id: 'small', x: 500, y, w: 400, h: 300 }), big], feet = y + off;
+    const carried = { ...placed({ x: 700, y: feet, on: null, motion: 'dangle' }), grip: { what: 'cat', moved: true, x: 700, y: 400 }, cursor: { x: 704, y: feet - 51, vx: 0, vy: 0, still: 1 }, pressed: true };
+    assert.equal(live(carried, 1.5, { world: handAt(704, feet - 51, windows), events: [{ type: 'up' }] }).cat.on, 'small', `feet ${off} from the edge at ${y}`);
   }
 });
 
@@ -103,6 +139,10 @@ test('the box stays until it is put away, and she tries a new one at once', () =
   assert.equal(old.props.filter(({ kind }) => kind === 'box').length, 1);
   const names = ideas(with_(boxed, {}, { recent: [] }), world, 80).map(({ name }) => name);
   assert.ok(names.every((name) => name === 'box' || name === 'meow'), [...new Set(names)].join());
+  const boxes = (state) => ideas(state, world, 200).filter(({ name }) => name === 'box').length;
+  assert.ok(boxes(with_(boxed, {}, { recent: ['box'] })) < 40, 'she jumps right back into it');
+  const back = live(createState({ seed: 5, saved: writeSaved(boxed, 1.7e9), now: 1.7e9 + 100, world }), 1.5, { world });
+  assert.ok(boxes(with_(back, {}, { recent: [] })) < 160, 'after a restart the old box counts as new');
 });
 
 test('undo never brings a second towel or box', () => {

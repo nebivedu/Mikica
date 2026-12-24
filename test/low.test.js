@@ -40,7 +40,7 @@ test('of two big windows only the front one counts', () => {
 
 test('up there she makes herself small: she lies instead of sitting and creeps instead of walking', () => {
   for (const top of [0, 60]) {
-    for (const motion of ['sit', 'front', 'tilt', 'listen', 'stand', 'tailFlick', 'love', 'bow', 'stretch', 'sleep', 'loaf', 'knead', 'meow']) {
+    for (const motion of ['sit', 'front', 'tilt', 'listen', 'stand', 'tailFlick', 'love', 'bow', 'stretch', 'loaf', 'knead', 'meow']) { // asleep she would go down first
       const { world, state } = on(top), after = live(doing(state, stay(motion, 9)), 3, { world });
       assert.equal(after.cat.on, 'w');
       assert.ok(heightOf(after) <= 62, `${motion} is ${heightOf(after)} points high`);

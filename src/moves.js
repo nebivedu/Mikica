@@ -16,7 +16,7 @@ const GATHER_TIME = 0.15; // bends her knees before every jump
 const PULL_TIME = 0.8, OVER_TIME = 0.7;
 const RISE_TIME = 0.42;  // to get up from lying before she walks
 const SKID_FROM = 22;    // dots before the goal at which she stops running and slides
-const CIRCLING = 5;      // dots to each side when she treads her circle before lying down
+const CIRCLING = 5;      // dots to each side when she treads her circle before lying down, if there is room
 const BESIDE = 7;        // dots from the side of a window to the middle of a climbing cat
 
 const FAR = 100;         // dots from which she still jumps at the side of something
@@ -172,6 +172,14 @@ function gaitOf(speed, pace, left, motion) {
   return fast && speed > 88 ? 'run' : speed > 44 ? 'trot' : 'walk';
 }
 
+/** Whether what she runs to moves on: behind that she never slides. */
+function movesOn(state, { follow }) {
+  if (!follow) return false;
+  const prop = propOf(state, follow);
+  if (follow === 'cursor' || prop?.held) return state.cursor.still < 0.3;
+  return prop?.on === null || Math.abs(prop?.vx ?? 0) > 1 || prop?.fuel > 0;
+}
+
 const STROKE_TIME = 0.55; // seconds from one pull of her claws to the next
 const beats = (t, dt) => Math.floor((t + dt) / STROKE_TIME) > Math.floor(t / STROKE_TIME);
 
@@ -199,7 +207,7 @@ export const MOVES = {
     if ((DOWN.has(cat.motion) && UNHURRIED.has(pace)) || (cat.motion === 'rise' && cat.motionT < RISE_TIME)) return [setMotion(halt(state), 'rise'), false];
     const ahead = 0.15 + 0.85 * clamp(state.turn * facing, 0, 1); // first she turns around, then she goes
     const speed = Math.min((cat.facing === facing ? cat.speed : 0) + PUSH[pace] * dt, PACE[pace] * ahead, Math.sqrt(2.6 * PUSH[pace] * (left / size)) + 4);
-    const move = Math.min(speed * size * dt, left), gait = gaitOf(speed, pace, left / size, cat.motion);
+    const move = Math.min(speed * size * dt, left), gait = gaitOf(speed, pace, movesOn(state, step) ? Infinity : left / size, cat.motion);
     const moved = withCat(state, { x: cat.x + facing * move, facing, speed, phase: cat.phase + move / size / (CYCLES[gait] ?? CYCLES.run) });
     return [setMotion(moved, gait), false];
   },
@@ -272,10 +280,12 @@ export const MOVES = {
   },
 
   /** A small circle around the spot on which she wants to lie, seen from the side: a little on, back, and on again to the middle. */
-  circle(state, step) {
-    const size = sizeOf(state), from = state.memo?.from ?? state.cat.facing, done = Math.min(1, state.stepT / step.secs), out = Math.sin(done * Math.PI * 2);
-    const move = (out - (state.memo?.out ?? 0)) * CIRCLING * from, facing = Math.cos(done * Math.PI * 2) < 0 ? -from : from;
-    const walked = withCat(state, { facing, x: state.cat.x + move * size, phase: state.cat.phase + Math.abs(move) / CYCLES.walk });
-    return [setMotion({ ...walked, memo: { from, out } }, 'walk'), state.stepT >= step.secs];
+  circle(state, step, tools) {
+    const size = sizeOf(state), { x } = state.cat, here = standingOn(state, tools), side = MARGIN * size;
+    const room = Math.min(x - Math.max(here?.x0 ?? 0, side), Math.min(here?.x1 ?? Infinity, tools.world.w - side) - x) / size;
+    const wide = state.memo?.wide ?? clamp(room, 0, CIRCLING), from = state.memo?.from ?? state.cat.facing, done = Math.min(1, state.stepT / step.secs), out = Math.sin(done * Math.PI * 2);
+    const move = (out - (state.memo?.out ?? 0)) * wide * from, facing = Math.cos(done * Math.PI * 2) < 0 ? -from : from;
+    const walked = withCat(state, { facing, x: x + move * size, phase: state.cat.phase + Math.abs(move) / CYCLES.walk });
+    return [setMotion({ ...walked, memo: { from, out, wide } }, 'walk'), state.stepT >= step.secs];
   },
 };

@@ -1,12 +1,13 @@
 import { clamp } from './raster.js';
 import { ALL, COURSE, highOf, IN_AIR, isFixed, lasts, MOST, MOST_PIECES, offers, PIECES, TOPS } from './catalog.js';
 import { jointFor, jointNear, roomFor } from './joints.js';
-import { addBit, addProp, bodyPoint, dropProp, LOUDNESS, need, play, propOf, setMotion, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
-import { bedPlan, coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, napPlan, stay, stayIn, walkTo, zoomies } from './plans.js';
+import { addBit, addProp, bodyPoint, dropProp, LOUDNESS, need, play, propOf, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
+import { bedPlan, coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, napPlan, stay, stayIn, zoomies } from './plans.js';
 import { bedOf } from './ideas.js';
 import { hearts, interrupt } from './acts.js';
+import { bringBackLast, clearAway, takeAway } from './tidy.js';
 import { letGoAt, MOUSE_FUEL } from './props.js';
-import { surfaceUnder } from './world.js';
+import { besideHer } from './spots.js';
 
 const DRAG = 6;              // points the mouse moves before a click becomes a drag
 const LIFT = 32;             // dots a lying cat has to be pulled up before she is picked up
@@ -61,7 +62,7 @@ function putThing(state, prop, grip, speed, { surfaces, world }) {
   if (isFixed(prop.kind)) return hangPiece(state, prop, letGoAt(state, prop, grip, state.props.filter((other) => other !== prop), world));
   const size = sizeOf(state), thrown = lasts(prop.kind) ? 0 : 1; // furniture stays where it is put, toys fly
   const calm = !thrown || Math.hypot(speed.vx, speed.vy) < 420;
-  const edge = calm && surfaces.find((s) => s.thing !== prop.id && prop.y > s.y && prop.y - s.y < SNAP * size && prop.x >= s.x0 && prop.x <= s.x1);
+  const edge = calm && surfaces.find((s) => !s.sunk && s.thing !== prop.id && prop.y > s.y && prop.y - s.y < SNAP * size && prop.x >= s.x0 && prop.x <= s.x1);
   const flight = edge ? { vx: 0, vy: 0, y: edge.y - 1 } : { vx: speed.vx * thrown, vy: speed.vy * thrown };
   return setProp(state, prop.id, { ...flight, on: null, interest: 1, ...(prop.kind === 'mouse' ? { fuel: MOUSE_FUEL } : {}) });
 }
@@ -126,7 +127,7 @@ export function feelStrokes(state, tools) {
   const stroke = Math.min(400, state.stroke * Math.exp(-1.5 * dt) + (over && !grip ? Math.min(cursor.moved, 90) : 0));
   const strokedFor = over && !grip ? state.strokedFor + (cursor.moved > 0.4 ? dt : 0) : 0, felt = { ...state, stroke, strokedFor };
   if (stroke < STROKE * size || strokedFor < TOUCH_TIME || cat.on === null) return felt;
-  const again = state.doing === 'pet' && AFTER_PURR.has(cat.motion);
+  const again = state.doing === 'pet' && (AFTER_PURR.has(cat.motion) || (cat.low && !cat.motion.startsWith('purr')));
   if (state.doing === 'pet' && !again) return enjoy({ ...felt, petUntil: state.clock + 1.3 }, dt, dice);
   if (BUSY.has(state.doing) && !again) return felt;
   const motion = PURR_AS[cat.motion] ?? 'purrSit';
@@ -167,7 +168,7 @@ function enjoy(state, dt, dice) {
   return loved;
 }
 
-/** Menu choices: feed.*, play.*, place.*, decor.*, ask.*, size.*, voice.*, fx.*, lang.*, mute, grab, tidy, note. */
+/** Menu choices: feed.*, play.*, place.*, climb.*, decor.*, ask.*, away.*, clear.*, undo, size.*, voice.*, fx.*, lang.*, mute, grab, met, note. */
 function choose(state, id, tools) {
   const { dice } = tools, [group, name] = String(id).split('.');
   const set = (changes) => ({ ...state, settings: { ...state.settings, ...changes } });
@@ -175,16 +176,18 @@ function choose(state, id, tools) {
   if (group === 'ask' && offers(group, name)) return state.cat.on === null || state.grip ? state : interrupt(state, name, ASK[name](state, tools));
   if (group === 'feed' && offers(group, name) && FOOD[name]) return serve(state, name, tools);
   if (group === 'climb' && offers(group, name)) return hangSomewhere(noticing(state), name, tools);
-  if (offers(group, name)) return offer(noticing(state), name, HELD.includes(name) || name === 'butterfly' ? atCursor(state, tools) : besideHer(state, tools));
-  if (id === 'decor.clear') return { ...state, props: state.props.filter((prop) => !lasts(prop.kind)) };
+  if (offers(group, name)) return offer(noticing(state), name, HELD.includes(name) || name === 'butterfly' ? atCursor(state, tools) : besideHer(state, tools, name));
+  if (group === 'away') return takeAway(state, name);
+  if (group === 'clear') return clearAway(state, name);
+  if (group === 'undo') return bringBackLast(state);
   if (group === 'size' && Object.hasOwn(SIZES, name)) return set({ size: name });
   if (group === 'voice' && Object.hasOwn(VOICES, name)) return { ...set({ voice: name }), nextMeow: state.clock + (VOICES[name]?.[0] ?? 0) };
   if (group === 'lang' && ['en', 'sl'].includes(name)) return set({ lang: name });
   if (group === 'fx' && Object.hasOwn(LOUDNESS, name)) return set({ fx: name });
   if (group === 'mute') return set({ mute: !state.settings.mute });
   if (group === 'grab') return set({ grab: !state.settings.grab });
+  if (group === 'met') return set({ met: true });
   if (group === 'note') return openNote(state, dice);
-  if (group === 'tidy') return { ...state, props: state.props.filter((prop) => lasts(prop.kind)), card: null };
   return state;
 }
 
@@ -198,15 +201,6 @@ function noticing(state) {
 function atCursor(state, { world }) {
   const size = sizeOf(state);
   return { x: clamp(state.cursor.x, 40 * size, world.w - 40 * size), y: clamp(state.cursor.y, world.top + 30, world.floor - 60 * size) };
-}
-
-/** Above a free place next to her, on the same window if she sits on one. */
-function besideHer(state, { world, surfaces }) {
-  const size = sizeOf(state), { cat } = state, here = surfaceUnder(surfaces, cat.on, cat.x) ?? surfaces[0];
-  const [low, high] = [Math.max(24 * size, here.x0 + 14 * size), Math.min(world.w - 24 * size, here.x1 - 14 * size)];
-  const [front, back] = [cat.facing, -cat.facing].map((side) => cat.x + side * 74 * size);
-  const x = front > low && front < high ? front : back > low && back < high ? back : clamp(front, low, Math.max(low, high));
-  return { x, y: Math.max(world.top + 24, Math.min(cat.y, world.floor) - 110 * size) };
 }
 
 /** A piece from the panel finds its own place: it goes on with the row, hangs beside the nearest window, or stays in the air next to her. */

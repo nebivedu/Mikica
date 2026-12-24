@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { create } from '../src/index.js';
 import { createDice } from '../src/rng.js';
 
-const PICKS = ['feed.fish', 'feed.chicken', 'feed.shrimp', 'feed.kibble', 'feed.churu', 'feed.water', 'play.yarn', 'play.mouse', 'play.laser', 'play.feather', 'play.butterfly', 'play.box', 'place.towel', 'play.catnip', 'place.cushion', 'place.tree', 'place.post', 'place.tower', 'place.house', 'place.steps', 'climb.shelf', 'climb.bridge', 'climb.scratcher', 'climb.hammock', 'climb.shelf', 'place.tunnel', 'place.hoop', 'ask.course', 'decor.plant', 'decor.fishbowl', 'decor.books', 'decor.parcel', 'decor.clear', 'grab',
-  'ask.come', 'ask.sit', 'ask.sleep', 'ask.belly', 'ask.zoomies', 'ask.speak', 'ask.gift', 'note', 'tidy', 'size.small', 'size.medium', 'size.large', 'voice.off', 'fx.none', 'fx.full', 'mute', 'voice.chatty', 'lang.sl', 'lang.en'];
+const PICKS = ['feed.fish', 'feed.chicken', 'feed.shrimp', 'feed.kibble', 'feed.churu', 'feed.water', 'play.yarn', 'play.mouse', 'play.laser', 'play.feather', 'play.butterfly', 'play.box', 'place.towel', 'play.catnip', 'place.cushion', 'place.tree', 'place.post', 'place.tower', 'place.house', 'place.steps', 'climb.shelf', 'climb.bridge', 'climb.scratcher', 'climb.hammock', 'climb.shelf', 'place.tunnel', 'place.hoop', 'ask.course', 'decor.plant', 'decor.fishbowl', 'decor.books', 'decor.parcel', 'clear.decor', 'clear.all', 'clear.climb', 'undo', 'away.shelf', 'away.towel', 'away.house', 'away.scratcher', 'away.feather', 'met', 'grab',
+  'ask.come', 'ask.sit', 'ask.sleep', 'ask.belly', 'ask.zoomies', 'ask.speak', 'ask.gift', 'note', 'clear.feed', 'undo', 'size.small', 'size.medium', 'size.large', 'voice.off', 'fx.none', 'fx.full', 'mute', 'voice.chatty', 'lang.sl', 'lang.en'];
 
 /** Everything at once and at random: clicks, drags, menus, windows that come and go, screens that change, uneven time. */
 export function chaos(seed, moments) {

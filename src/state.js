@@ -1,6 +1,6 @@
 import { clamp } from './raster.js';
 import { ALL, IN_AIR, isFixed, lasts } from './catalog.js';
-import { STAND } from './poses.js';
+import { HANG_DROP, STAND } from './poses.js';
 import { STILL } from './springs.js';
 import { FLOOR } from './world.js';
 import { jointFor, leadsTo, onWindow } from './joints.js';
@@ -43,6 +43,7 @@ export function readSaved(saved, now) {
       fx: Object.hasOwn(LOUDNESS, data.settings?.fx) ? data.settings.fx : { off: 'none', quiet: 'soft' }[data.settings?.voice] ?? 'full', // once there was one setting for everything
       mute: data.settings?.mute === true,
       grab: data.settings?.grab !== false,
+      met: data.settings?.met === true, // somebody has read who she is
     },
     things: readThings(data.things),
     notesRead: Number.isInteger(data.notesRead) && data.notesRead >= 0 ? data.notesRead : 0,
@@ -64,11 +65,11 @@ export function createState({ seed = 1, saved, now, lang, world, notes = [] }) {
     clock: 0, count: 0,
     cat: {
       x: world.w * 0.7, y: world.top - 40, vx: 0, vy: 0, speed: 0, facing: -1, on: null, aim: FLOOR, grab: null, wall: null, left: 0,
-      motion: 'drop', motionT: 0, phase: 0, swing: 0, swinging: 0, reach: 0, nap: 0, carry: null, inside: null,
+      motion: 'drop', motionT: 0, phase: 0, swing: 0, swinging: 0, reach: 0, nap: 0, carry: null, inside: null, low: false, clasp: null,
     },
     pose: STAND, flow: STILL, stir: 0, turn: -1, look: { x: 0, y: 0, near: 0 },
     plan: [], stepT: 0, memo: null, doing: 'arrive',
-    props: [], bits: [], card: null, grip: null, sounds: [],
+    props: [], bits: [], card: null, grip: null, sounds: [], bin: null,
     pressed: false, meals: [], stuffedUntil: 0, strokedFor: 0,
     stroke: 0, petUntil: 0, petted: 0, taps: [], stolen: null, tugged: 0, crazyUntil: 0, rode: -9,
     cursor: { x: world.cursor.x, y: world.cursor.y, vx: 0, vy: 0, still: 0 },
@@ -94,10 +95,30 @@ function tieAgain(state, id, tie, tied, world) {
 
 export const sizeOf = (state) => SIZES[state.settings.size];
 export const withCat = (state, changes) => ({ ...state, cat: { ...state.cat, ...changes } });
-export const setMotion = (state, motion) => (state.cat.motion === motion ? state : withCat(state, { motion, motionT: 0 }));
-/** Starts a new plan. Whoever hangs on the side of a window lets go of it, and whoever is inside something comes out. */
-export const begin = (state, doing, plan) => {
-  const { cat } = state, hangs = cat.wall || cat.grab;
+/** Where there is little room above her she makes herself small: what she does instead of anything tall. */
+const SMALL = {
+  sit: 'perch', listen: 'perch', beg: 'perch', stareAway: 'perch', lookUp: 'perch', tailFlick: 'perch', front: 'loaf', tilt: 'loaf', stand: 'loaf', love: 'loaf', meow: 'loaf', greet: 'loaf',
+  yawn: 'loaf', knead: 'loaf', shake: 'loaf', arch: 'loaf', lickLips: 'loaf', rub: 'flop', bow: 'sploot', stretch: 'sploot', groom: 'groomLeg', groomChest: 'groomLeg', groomSide: 'groomLeg', scratch: 'groomLeg',
+  purrSit: 'purrLoaf', chatter: 'stalk', bat: 'swipe', walk: 'sneak', trot: 'sneak', run: 'sneak', skid: 'sneak',
+};
+export const setMotion = (state, wanted) => {
+  const motion = state.cat.low ? SMALL[wanted] ?? wanted : wanted;
+  return state.cat.motion === motion ? state : withCat(state, { motion, motionT: 0 });
+};
+const LEVELS = ['hipY', 'chestY', 'nfY', 'ffY', 'nhY', 'fhY', 'tailFloor'], WIDTHS = ['hipX', 'chestX', 'nfX', 'ffX', 'nhX', 'fhX'];
+/** From now on she is counted from another point, but her body stays where it is; the springs pull it along. */
+export function countedFrom(state, x, y) {
+  const { cat, pose } = state, size = sizeOf(state), moved = { ...pose };
+  const [dx, dy] = [((cat.x - x) / size) * cat.facing, (cat.y - y) / size];
+  for (const key of LEVELS) moved[key] = pose[key] - dy;
+  for (const key of WIDTHS) moved[key] = pose[key] + dx;
+  return { ...withCat(state, { x, y }), pose: moved };
+}
+/** Hanging she is counted from her paws; when she lets go, from her feet again. */
+export const letsGo = (state) => (state.cat.clasp ? withCat(countedFrom(state, state.cat.x, state.cat.y + HANG_DROP * sizeOf(state)), { clasp: null }) : state);
+/** Starts a new plan. Whoever hangs on the side of a window or on a toy lets go of it, and whoever is inside something comes out. */
+export const begin = (before, doing, plan) => {
+  const state = letsGo(before), { cat } = state, hangs = cat.wall || cat.grab;
   return { ...state, doing, plan, stepT: 0, memo: null, cat: hangs || cat.inside ? { ...cat, inside: null, ...(hangs ? { wall: null, grab: null, aim: null } : {}) } : cat };
 };
 export const play = (state, name, volume = 1) => ({ ...state, sounds: [...state.sounds, { name, volume }] });

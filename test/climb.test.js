@@ -133,8 +133,8 @@ test('no more than six of a thing, and tidying leaves her place alone', () => {
   for (let n = 0; n < 8; n++) now = live(now, 0.2, { events: choose('decor.parcel') });
   assert.equal(now.props.length, 6);
   const mixed = live(now, 0.2, { events: choose('play.yarn') });
-  assert.equal(live(mixed, 0.1, { events: choose('tidy') }).props.length, 6);
-  assert.equal(live(mixed, 0.1, { events: choose('decor.clear') }).props.filter((p) => p.kind === 'parcel').length, 0);
+  assert.equal(live(mixed, 0.1, { events: choose('clear.play') }).props.length, 6);
+  assert.equal(live(mixed, 0.1, { events: choose('clear.decor') }).props.filter((p) => p.kind === 'parcel').length, 0);
 });
 
 test('a ball rolls off the end of a window and falls to the floor', () => {

@@ -1,8 +1,10 @@
 import { CATALOG } from './catalog.js';
 import { moodOf } from './needs.js';
 import { HELD } from './plans.js';
+import { binOf, countOf } from './tidy.js';
 import { WORDS } from './words.js';
 
+const NAME = 'Mikica';
 const NEEDS = ['food', 'energy', 'fun', 'love'];
 const TOGGLES = ['box', 'towel'];
 const LINE = { separator: true };
@@ -35,11 +37,11 @@ export function menuOf(state) {
   const { needs, settings } = state, words = WORDS[settings.lang];
   const group = (name, more = []) => ({ title: words[name], items: [...itemsOf(state, name), ...more] });
   return [
-    { title: words.mood[moodNow(state)], disabled: true },
+    { title: `${NAME} ${words.mood[moodNow(state)]}`, disabled: true },
     ...NEEDS.map((name) => ({ title: `${bar(needs[name])}  ${words[name]}`, disabled: true })),
     LINE,
-    group('feed'), group('play'), group('place'), group('climb'), group('decor', [LINE, { id: 'decor.clear', title: words.clear }]), group('ask'),
-    { id: 'note', title: words.note }, { id: 'tidy', title: words.tidy }, LINE,
+    group('feed'), group('play'), group('place'), group('climb'), group('decor'), group('ask', [{ id: 'note', title: words.note }]),
+    { id: 'clear.all', title: words.clearAll }, ...(binOf(state) ? [{ id: 'undo', title: words.undo }] : []), LINE,
     { id: 'mute', title: words.mute, checked: settings.mute },
     ...settingsOf(state).map(({ name, items }) => ({ title: words[name], items })),
     { id: 'grab', title: words.grab, checked: settings.grab },
@@ -51,27 +53,48 @@ export function menuOf(state) {
 /** Pictures in the panel; whatever is not listed is drawn under its own name. */
 const PICTURES = {
   yarn: 'yarn0', butterfly: 'butterflyA', box: 'boxFront', towel: 'towelBack', fishbowl: 'fishbowl1',
-  tunnel: 'tunnel', course: 'pose:leap', come: 'pose:greet', sit: 'pose:front', sleep: 'pose:sleep', belly: 'pose:belly', zoomies: 'pose:run', speak: 'pose:meow', gift: 'note',
+  tunnel: 'tunnel', course: 'pose:leap', come: 'pose:greet', sit: 'pose:front', sleep: 'pose:sleep', belly: 'pose:belly', zoomies: 'pose:run', speak: 'pose:meow', gift: 'rose',
 };
 const FACES = { hungry: 'pose:beg', sleepy: 'pose:yawn', bored: 'pose:sit', loved: 'pose:purrSit', happy: 'pose:front', asleep: 'pose:sleep', stuffed: 'pose:loaf' };
 
+/** Who she is and how to play with her, until somebody has read it. */
+const welcomeOf = ({ settings }, { hello }) => (settings.met ? null : {
+  title: hello.title, show: { id: 'app.panel', title: hello.show }, later: { id: 'met', title: hello.later },
+  lines: [{ art: 'pose:purrSit', text: hello.pet }, { art: 'pose:dangle', text: hello.carry }, { art: 'fish', text: hello.care }, { art: 'pose:sleep', text: hello.busy }],
+});
+
+/** What was put away last, as long as it can be brought back. */
+function undoOf(state, words) {
+  const bin = binOf(state);
+  return bin && { id: 'undo', title: words.undo, text: bin.what === 'all' ? words.allGone : words.gone(words[bin.what] ?? '') };
+}
+
+/** One page of pictures. Everything that is out has a number and can be put away. */
+function pageOf(state, name) {
+  const words = WORDS[state.settings.lang], asks = name === 'ask';
+  const items = itemsOf(state, name).map((item) => {
+    const kind = item.id.split('.')[1], count = asks ? 0 : countOf(state, kind);
+    return { ...item, art: PICTURES[kind] ?? kind, drag: !asks, hand: HELD.includes(kind), count, away: count ? { id: `away.${kind}`, title: words.away(item.title) } : null };
+  });
+  const note = { id: 'note', title: words.note, checked: false, art: 'note', drag: false, hand: false, count: 0, away: null };
+  return {
+    id: name, title: words[name], hint: asks ? '' : words[`${name}Hint`] ?? words.hint, items: asks ? [...items, note] : items,
+    clear: items.some(({ count }) => count) ? { id: `clear.${name}`, title: words.clearPage } : null,
+  };
+}
+
 /** The same as pictures on a panel: how she is, a page of things for every group, and the settings. */
 export function panelOf(state) {
-  const { settings, needs } = state, words = WORDS[settings.lang], mood = moodNow(state);
-  const tab = (name) => ({
-    id: name, title: words[name], hint: name === 'ask' ? '' : words[`${name}Hint`] ?? words.hint,
-    items: itemsOf(state, name).map((item) => { const kind = item.id.split('.')[1]; return { ...item, art: PICTURES[kind] ?? kind, drag: name !== 'ask', hand: HELD.includes(kind) }; }),
-  });
+  const { settings, needs } = state, words = WORDS[settings.lang], mood = moodNow(state), undo = undoOf(state, words);
   return {
-    name: 'Mikica', mood: words.mood[mood], face: FACES[mood], mute: muteOf(state),
+    name: NAME, mood: words.mood[mood], face: FACES[mood], mute: muteOf(state), hide: { id: 'app.hide', title: words.hide, other: words.show }, undo, welcome: welcomeOf(state, words),
     needs: NEEDS.map((id) => { const hearts = heartsOf(needs[id]); return { id, title: words[id], hearts, low: needs[id] < LOW, text: `${words[id]}: ${hearts.reduce((sum, art) => sum + { heartFull: 1, heartHalf: 0.5, heartEmpty: 0 }[art], 0)} ${words.of} ${HEARTS}` }; }),
-    tabs: Object.keys(CATALOG).map(tab),
+    tabs: Object.keys(CATALOG).map((name) => pageOf(state, name)),
     settings: {
       title: words.settings, rows: settingsOf(state).map(({ name, items }) => ({ title: words[name], items })),
       switches: [{ id: 'grab', title: words.grab, checked: settings.grab }, { id: 'app.login', title: words.login }],
       actions: [
-        { id: 'note', title: words.note }, { id: 'tidy', title: words.tidy }, { id: 'decor.clear', title: words.clear },
-        { id: 'app.sounds', title: words.sounds }, { id: 'app.notes', title: words.notes }, { id: 'app.hide', title: words.hide, other: words.show }, { id: 'app.quit', title: words.quit },
+        undo?.text === words.allGone ? undo : { id: 'clear.all', title: words.clearAll }, { id: 'app.notes', title: words.notes }, { id: 'app.sounds', title: words.sounds }, { id: 'app.quit', title: words.quit },
       ],
     },
   };

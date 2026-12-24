@@ -59,6 +59,7 @@ export const GROUPS = [
     { id: 'come', title: 'Come here and sit', text: 'She trots over to your cursor and sits down.', seconds: 9, cursor: [[0, 110, 190], [9, 110, 190]], do: [[0.5, 'choose', 'ask.come'], [5, 'choose', 'ask.sit']], shows: ['come', 'sit'] },
     { id: 'speak', title: 'Meow', text: 'She answers when you ask.', seconds: 5, cursor: [[0, 140, 120], [5, 140, 120]], do: [[0.8, 'choose', 'ask.speak'], [2.8, 'choose', 'ask.speak']], shows: ['meow'] },
     { id: 'zoomies', title: 'Zoomies', text: 'Flat out, for no reason at all.', seconds: 8, high: 400, do: [[0.4, 'choose', 'ask.zoomies']], shows: ['run'] },
+    { id: 'note', title: 'Reading a note', text: 'Your own words, whenever she wants to read one.', seconds: 6, do: [[0.6, 'choose', 'note']], shows: ['card'] },
     { id: 'gift', title: 'Bringing a gift', text: 'She leaves and comes back with a note or a rose.', seconds: 16.5, do: [[0.4, 'choose', 'ask.gift']], cursor: [[0, 200, 90], [11.4, 200, 90], [12.4, 'note', 0, 6], [13.2, 'note', 0, 6], [14, 120, 60]], clicks: [12.7], shows: ['card'] },
     { id: 'sleep', title: 'Sleep', text: 'A yawn, a little kneading and she is gone.', seconds: 11, needs: { ...FULL, energy: 0.3 }, do: [[0.4, 'choose', 'ask.sleep']], shows: ['sleep'] },
   ] },

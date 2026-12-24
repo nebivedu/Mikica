@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15, macos-15-intel] # both kinds of Mac; each builds the app for both
+        mac: [macos-15, macos-26] # Macs with an Apple chip, before and with Liquid Glass; each builds the app for all Macs
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 20
     steps:
@@ -33,12 +33,12 @@ jobs:
         run: |
           mkdir -p shots
           echo "Something to sit on" > "$RUNNER_TEMP/note.txt" && open -a TextEdit "$RUNNER_TEMP/note.txt" || true
-          open -n dist/Mikica.app --args --do app.panel,app.close,place.towel,ask.course,ask.course,ask.course
+          open -n dist/Mikica.app --args --do place.cushion,app.panel,app.page.place,app.page.settings,app.hide,place.towel,ask.course
           sleep 4
           pid=$(pgrep -x Mikica)
           seconds() { ps -o cputime= -p "$pid" | awk -F'[:.]' '{ print $1 * 60 + $2 + $3 / 100 }'; }
           share() { echo "$1: $(echo "($3 - $2) * 100 / 30" | bc -l | cut -c1-5) % of one core, $(( $(ps -o rss= -p "$pid") / 1024 )) MB" | tee -a shots/load.txt; }
-          for n in $(seq 10 25); do screencapture -x "shots/$n.png" || true; sleep 3; done
+          for n in $(seq 100 127); do screencapture -x "shots/$n.png" || true; sleep 2.5; done
           before=$(seconds); sleep 30; share "Running the course" "$before" "$(seconds)"
           kill "$pid"; sleep 1
           osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); $.CGWarpMouseCursorPosition($.CGPointMake(700, 600))' || true
@@ -49,7 +49,7 @@ jobs:
           pkill -x TextEdit || true
           swiftc tools/test-window.swift -o "$RUNNER_TEMP/test-window"
           "$RUNNER_TEMP/test-window" & window=$!
-          open -n dist/Mikica.app --args --do decor.clear,climb.scratcher,app.close,ask.sleep
+          open -n dist/Mikica.app --args --do clear.all,climb.scratcher,app.close,ask.sleep
           sleep 22
           for n in $(seq 60 90); do screencapture -x "shots/$n.png" || true; sleep 2; done
           kill "$(pgrep -x Mikica)"; kill "$window" || true; sleep 1

@@ -7,9 +7,9 @@ import { createDice } from '../src/rng.js';
 
 const box = (id, x, y, w, h) => ({ id, x, y, w, h });
 
-test('the floor is always there, window tops only with enough room', () => {
+test('the floor is always there, window tops only when they are wide enough; under the menu bar there is little room', () => {
   const world = readWorld({ w: 1440, h: 900, floor: 830, windows: [box('a', 200, 300, 600, 400), box('high', 0, 24, 1440, 800), box('thin', 900, 400, 80, 90)] });
-  assert.deepEqual(surfacesOf(world, 2).map((s) => s.id), ['floor', 'a']);
+  assert.deepEqual(surfacesOf(world, 2).map((s) => [s.id, s.low === true]), [['floor', false], ['a', false], ['high', true]]);
 });
 
 test('a window in front hides the part of the edge behind it', () => {
@@ -26,9 +26,9 @@ test('broken input from the host becomes a usable world', () => {
 
 test('saving and loading keeps needs and settings; time away makes her hungry but never starving', () => {
   const state = createState({ world: readWorld({}), now: 1000 });
-  const saved = writeSaved({ ...state, needs: { food: 0.9, energy: 0.2, fun: 0.5, love: 1 }, settings: { size: 'large', voice: 'quiet', lang: 'sl', fx: 'soft', mute: true, grab: false } }, 1000);
+  const saved = writeSaved({ ...state, needs: { food: 0.9, energy: 0.2, fun: 0.5, love: 1 }, settings: { size: 'large', voice: 'quiet', lang: 'sl', fx: 'soft', mute: true, grab: false, met: true } }, 1000);
   const soon = readSaved(saved, 1000);
-  assert.deepEqual([soon.needs.food, soon.settings], [0.9, { size: 'large', voice: 'quiet', lang: 'sl', fx: 'soft', mute: true, grab: false }]);
+  assert.deepEqual([soon.needs.food, soon.settings], [0.9, { size: 'large', voice: 'quiet', lang: 'sl', fx: 'soft', mute: true, grab: false, met: true }]);
   const later = readSaved(saved, 1000 + 30 * 24 * 3600);
   assert.equal(later.needs.food, 0.25);
   assert.equal(later.needs.energy, 1);

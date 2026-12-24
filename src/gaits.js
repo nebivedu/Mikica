@@ -79,6 +79,9 @@ const SOAK = Object.freeze({ ...CROUCH, hipY: 9.5, chestY: 9.5, headY: 7, near: 
 /** Front paws, then hind paws, then a deep knee bend that takes the weight. */
 const land = (t) => between(t, [[0, REACH], [0.05, TOUCH], [0.15, SOAK], [0.38, STAND]]);
 
+/** Straight up at a toy above her, as long as she can make herself, until her paws have it. */
+const snatch = (t) => ({ ...TALL, nfX: TALL.nfX + 2 * Math.sin(t * 26), ffX: TALL.ffX - 2 * Math.sin(t * 26), nhY: TALL.nhY - 2 * smooth(t / 0.3) });
+
 /** Holding on with her claws while the hind legs kick. */
 function hang(t) {
   const kick = Math.sin(t * 15);
@@ -96,7 +99,7 @@ function lookUp(t) {
 const lookDown = (t) => ({ ...STAND, hipX: -10, chestX: 11, chestY: 11.5, headX: 12, headY: 3 + 0.5 * Math.sin(t * 8), nod: -0.2, gazeY: -1, near: 0.95, nfX: 13, ffX: 18, tail: 1, tailCurl: 0.3, tailWave: 0.6 * Math.sin(t * 5) });
 
 export const GAITS = Object.freeze({
-  walk, trot, run, sneak, leap, land, hang, pullUp, lookUp, lookDown,
+  walk, trot, run, sneak, leap, snatch, land, hang, pullUp, lookUp, lookDown,
   gather: () => GATHER,
   skid: (t) => ({ ...SKID, tailWave: Math.sin(t * 12) }),
   arch: (t) => ({ ...ARCH, tailWave: 0.4 * Math.sin(t * 14), headX: 11 - smooth(t / 0.3) }),

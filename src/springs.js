@@ -31,7 +31,7 @@ const GROUPS = {
 const GROUP_OF = new Map(Object.values(GROUPS).flatMap((group) => group.keys.map((key) => [key, group])));
 for (const key of POSE_KEYS) if (!GROUP_OF.has(key)) throw new Error(`${key} has no spring`);
 
-const QUICK = new Set(['walk', 'trot', 'run', 'sneak', 'leap', 'drop', 'land', 'gather', 'skid', 'kick', 'swipe', 'bat', 'scratch', 'shake', 'claw', 'hang', 'pullUp', 'chatter']);
+const QUICK = new Set(['walk', 'trot', 'run', 'sneak', 'leap', 'snatch', 'drop', 'land', 'gather', 'skid', 'kick', 'swipe', 'bat', 'scratch', 'shake', 'claw', 'hang', 'pullUp', 'chatter']);
 const LAZY = new Set(['loaf', 'perch', 'flop', 'sleep', 'belly', 'sploot', 'roll', 'bow', 'stretch', 'purrLoaf', 'purrFlop', 'purrSleep']);
 const hurry = (motion, t) => (QUICK.has(motion) ? 1.5 : LAZY.has(motion) && t < 1.2 ? 0.5 : 1);
 

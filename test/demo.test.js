@@ -24,6 +24,6 @@ test('every clip of the demo shows what it promises', () => {
 test('the demo leaves nothing out', () => {
   const shown = JSON.stringify(SCENES);
   for (const { id, items } of Mikica.create({ world: { w: 900, h: 600 } }).panel().tabs) {
-    for (const item of items ?? []) assert.ok(shown.includes(`${id}.${item.id.split('.')[1]}`) || shown.includes(`"${item.id.split('.')[1]}"`), `${item.id} is in no clip`);
+    for (const { id: what } of items) { const name = what.split('.').at(-1); assert.ok(shown.includes(`${id}.${name}`) || shown.includes(`"${name}"`), `${what} is in no clip`); }
   }
 });

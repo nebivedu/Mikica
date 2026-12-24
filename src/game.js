@@ -19,6 +19,9 @@ const STEPS = { ...MOVES, ...ACTS };
 const TOO_LONG = 90; // seconds after which any step except resting is given up
 const LONG_AWAY = 600; // seconds without the user after which she is happy to see them
 
+/** The first picture of anything new comes right after its beginning, however long the pause before it was. */
+const fromStart = (dt) => Math.min(dt, FAST);
+
 /** She only leaves the screen to fetch something. Called away from that, or when a screen was unplugged, she runs back in first. */
 function comeIn(state, { world }) {
   const { cat, plan } = state, edge = MARGIN * sizeOf(state), x = clamp(cat.x, edge, world.w - edge);
@@ -38,7 +41,7 @@ function act(state, tools) {
     }
     const [after, done] = STEPS[now.plan[0].do](now, now.plan[0], tools);
     const stuck = after.stepT > TOO_LONG && now.plan[0].do !== 'stay';
-    if (!done && !stuck) return { ...after, stepT: after.stepT + tools.dt };
+    if (!done && !stuck) return { ...after, stepT: after.stepT + (after.stepT ? tools.dt : fromStart(tools.dt)) };
     now = { ...after, plan: after.plan.slice(1), stepT: 0, memo: null };
   }
   return now;
@@ -76,23 +79,29 @@ const TURN_TIME = { run: 0.15, trot: 0.2, leap: 0.14 };
 
 /** Turns her around when she wants to face the other way, and lets the springs carry her into the pose of the moment. */
 function animate(state, { dt }) {
-  const { cat } = state, motionT = cat.motionT + dt;
-  const step = (2 * dt) / (state.doing === 'crazy' ? 0.13 : TURN_TIME[cat.motion] ?? 0.28);
+  const { cat } = state, passed = cat.motionT ? dt : fromStart(dt), motionT = cat.motionT + passed;
+  const step = (2 * Math.min(dt, LIVELY)) / (state.doing === 'crazy' ? 0.13 : TURN_TIME[cat.motion] ?? 0.28);
   const turn = cat.on === null && cat.motion === 'dangle' ? cat.facing : clamp(state.turn + cat.facing * step, -1, 1);
   const goal = poseOf(cat.motion, motionT, state.clock, { ...cat, size: sizeOf(state) }, state.look);
-  return { ...withCat(state, { motionT }), turn, ...follow(state.pose, state.flow, goal, cat.motion, motionT, dt) };
+  return { ...withCat(state, { motionT }), turn, ...follow(state.pose, state.flow, goal, cat.motion, motionT, passed) };
 }
 
 export const FAST = 1 / 60, LIVELY = 1 / 30, CALM_PACE = 1 / 8, DOZING = 1 / 10, SLOW = 1 / 4;
+const FLUTTER = 1 / 20; // often enough for a butterfly while she sleeps
+const BEGINNING = 0.25; // seconds in which a new movement is followed closely, however gently it begins
 const BARELY = 0.4; // dots anything may move between two pictures
+
+/** Whether a thing moves quickly. What hangs from a hand that rests does not. */
+const isQuick = ({ cursor }) => ({ kind, held, on, vx, vy, fuel }) => (held ? cursor.still < 0.3 || Math.abs(vx) + Math.abs(vy) > 4 : kind !== 'butterfly' && (on === null || Math.abs(vx) > 1 || fuel > 0));
 
 /** Seconds until the next picture is worth drawing: often while she moves, rarely while she hardly does. */
 export function nextDelay(state) {
   const { cat, cursor, pose } = state;
-  const things = state.props.some((prop) => prop.on === null || Math.abs(prop.vx) > 1 || prop.fuel > 0);
+  const things = state.props.some(isQuick(state)), butterfly = state.props.some(({ kind }) => kind === 'butterfly'), asleep = cat.motion === 'sleep';
   if (cat.on === null || isSlipping(state) || state.grip || state.stolen || things || Math.abs(state.turn) < 1 || state.clock - state.rode < 0.4) return FAST;
   const near = Math.hypot(cursor.x - cat.x, cursor.y - cat.y + 40) < 130 * sizeOf(state) && cursor.still < 0.6;
-  const longest = near || (state.bits.length && cat.motion !== 'sleep') ? LIVELY : cat.motion === 'sleep' && pose.lid > 0.98 ? (state.bits.length ? DOZING : SLOW) : CALM_PACE;
+  const lively = near || cat.motionT < BEGINNING || (!asleep && (butterfly || state.bits.length));
+  const longest = lively ? LIVELY : butterfly ? FLUTTER : asleep && pose.lid > 0.98 ? (state.bits.length ? DOZING : SLOW) : CALM_PACE;
   return clamp(BARELY / Math.max(state.stir, 0.01), FAST, longest);
 }
 

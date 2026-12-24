@@ -5,6 +5,7 @@ import AppKit
 @MainActor
 final class Desktop {
     private var windows: [[String: Any]] = []
+    private var room = (top: 0.0, floor: 0.0)
     private var read = Date.distantPast
 
     /// The screen with the menu bar; global window coordinates start in its top left corner.
@@ -30,20 +31,22 @@ final class Desktop {
     /// resting: nothing depends on the windows then, so they are read less often.
     /// tug: how far the hand has pulled while Mikica holds the cursor. busy: she must not touch the cursor now.
     /// clicked: the button was down since the last picture, perhaps too shortly to be seen.
-    func world(resting: Bool, away: Double?, tug: Double = 0, busy: Bool = false, clicked: Bool = false) -> [String: Any] {
+    /// covered: a full screen app is in front. Her desktop stays as it was then, or she and her things would fall off the windows that seem to be gone.
+    func world(resting: Bool, away: Double?, tug: Double = 0, busy: Bool = false, clicked: Bool = false, covered: Bool = false) -> [String: Any] {
         let frame = screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let visible = screen?.visibleFrame ?? frame
         let dragging = NSEvent.pressedMouseButtons & 1 == 1
         let pause = resting ? 1.5 : dragging ? 0.012 : 0.4
-        if Date().timeIntervalSince(read) > pause {
+        if room.floor == 0 || (!covered && Date().timeIntervalSince(read) > pause) {
             windows = Desktop.readWindows()
+            room = (Double(frame.maxY - visible.maxY), Double(frame.maxY - visible.minY))
             read = Date()
         }
         let place = cursor
         let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
         return [
             "w": Double(frame.width), "h": Double(frame.height),
-            "top": Double(frame.maxY - visible.maxY), "floor": Double(frame.maxY - visible.minY),
+            "top": room.top, "floor": room.floor,
             "windows": windows, "cursor": ["x": Double(place.x), "y": Double(place.y)],
             "pressed": busy || clicked || NSEvent.pressedMouseButtons != 0, "tug": tug,
             "away": away ?? Desktop.secondsIdle, "hour": Double(now.hour ?? 12) + Double(now.minute ?? 0) / 60,

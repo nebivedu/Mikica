@@ -1,5 +1,5 @@
 import { TOPS } from './catalog.js';
-import { FLOOR, HEAD_ROOM } from './world.js';
+import { FLOOR, LOW_ROOM, roomAbove } from './world.js';
 
 /** What a thing on the screen offers to stand on. Every level of a cat tree has its own name. */
 export const topsOf = (prop, size) => (TOPS[prop.kind] ?? []).map(({ at, w, h }, n) => {
@@ -22,8 +22,8 @@ const AT_SIDE = 16; // dots from the side of the screen that her middle keeps
 /** Floor, windows and things she can get onto; levels beyond the side of the screen do not count. */
 export function surfacesWith(base, props, world, size) {
   const tops = props.filter((prop) => !prop.hidden).flatMap((prop) => topsOf(prop, size));
-  const usable = tops.filter((top) => top.y >= world.top + HEAD_ROOM * size && top.y < world.floor - 3 * size && top.x1 >= AT_SIDE * size && top.x0 <= world.w - AT_SIDE * size)
-    .map((top) => ({ ...top, x0: Math.max(0, top.x0), x1: Math.min(world.w, top.x1) }));
+  const usable = tops.filter((top) => top.y >= world.top + LOW_ROOM * size && top.y < world.floor - 3 * size && top.x1 >= AT_SIDE * size && top.x0 <= world.w - AT_SIDE * size)
+    .map((top) => ({ ...top, x0: Math.max(0, top.x0), x1: Math.min(world.w, top.x1), ...roomAbove(top.y, world, size) }));
   return usable.length ? withoutGaps([...base, ...usable], size) : base;
 }
 

@@ -84,9 +84,16 @@ function showCard(data) {
 
 const panel = createPanel({
   cat, picture, isHidden: () => hidden,
-  choose(id) { if (id === 'app.hide') hidden = !hidden; else cat.choose(id); wake(); },
+  choose(id) {
+    if (id === 'app.hide') hidden = !hidden; else { hidden = false; cat.choose(id); }
+    if (hidden) panel.close();
+    wake();
+  },
   take(id, x, y) { cat.take(id, x, y); wake(); },
 });
+const openPanel = () => panel.open(innerWidth, 36);
+const welcome = createWelcome({ cat, picture, answer(show) { cat.choose('met'); wake(); if (show) openPanel(); } });
+setTimeout(welcome.open, 2500);
 
 let before = performance.now(), timer = 0, nextSave = before + 5000;
 function tick() {
@@ -143,7 +150,7 @@ addEventListener('pointerdown', (event) => {
   place(event);
   pressed = event.button === 0;
   unlockAudio();
-  if (panel.holds(event.target) || event.target.closest?.('#status')) return;
+  if (panel.holds(event.target) || welcome.holds(event.target) || event.target.closest?.('#status')) return;
   panel.close();
   if (event.button === 0) {
     const touched = cat.hit(event.clientX, event.clientY);
@@ -163,7 +170,7 @@ addEventListener('pointerup', (event) => { place(event); pressed = false; dragge
 addEventListener('contextmenu', (event) => { event.preventDefault(); if (!panel.holds(event.target)) panel.open(event.clientX, event.clientY); });
 addEventListener('keydown', (event) => { lastInput = performance.now(); if (event.key === 'Escape') panel.close(); });
 addEventListener('pagehide', () => store.write(cat.save(seconds())));
-document.getElementById('status').addEventListener('click', () => { if (panel.isOpen()) panel.close(); else panel.open(innerWidth, 34); });
+document.getElementById('status').addEventListener('click', () => { if (panel.isOpen()) return panel.close(); if (welcome.isOpen()) { welcome.close(); cat.choose('met'); } openPanel(); });
 windows.forEach((box) => box.querySelector('.close').addEventListener('click', () => { box.hidden = true; }));
 document.querySelectorAll('[data-open]').forEach((button) => button.addEventListener('click', () => { document.getElementById(button.dataset.open).hidden = false; }));
 order.forEach((item, n) => { item.style.zIndex = 10 - n; });

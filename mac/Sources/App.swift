@@ -28,6 +28,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var savedAt = Date()
     private var notesRead: Date?
     private(set) var ticks = 0
+    private let watch = Watch(CommandLine.arguments)
 
     private enum Reason { case asleep, locked }
 
@@ -89,7 +90,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func tick() {
         guard let engine, !hidden, pausedAt == nil else { return }
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = ProcessInfo.processInfo.systemUptime, wanted = due
         touch.settle()
         care?.settle()
         let world = desktop.world(resting: resting, away: awayBefore, tug: tug, busy: !stage.isVisible || care?.isOpen == true, clicked: clicked)
@@ -115,6 +116,20 @@ final class App: NSObject, NSApplicationDelegate {
         care?.refresh()
         if Date().timeIntervalSince(savedAt) > 60 { save() }
         schedule(stage.isVisible ? moment.delay : max(1, moment.delay)) // behind a full screen app her time just passes slower
+        noteForTests(late: now - wanted, since: now, next: moment.delay)
+    }
+
+    private func noteForTests(late: Double, since: Double, next: Double) {
+        guard let watch, let engine else { return }
+        let (x, y, motion, on, doing) = engine.whereabouts()
+        watch.note(late: late, spent: ProcessInfo.processInfo.systemUptime - since, next: next, cat: "\(x),\(y),\(motion),\(on),\(doing)", visible: stage.isVisible, holding: holding)
+        let bar = status?.button?.window?.frame ?? .zero, panel = care?.frame ?? .zero, high = desktop.screen?.frame.maxY ?? 0
+        watch.now("""
+        cat \(x) \(y) \(motion) \(on) \(doing)
+        icon \(Int(bar.midX)) \(Int(high - bar.midY))
+        panel \(Int(panel.minX)) \(Int(high - panel.maxY)) \(care?.isOpen == true ? 1 : 0)
+        things \(engine.things())
+        """)
     }
 
     /// The next picture. The leeway lets macOS wake the processor together with other work, which saves battery.
@@ -269,6 +284,7 @@ final class App: NSObject, NSApplicationDelegate {
     private func openCare(at corner: NSPoint) {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(corner) }) ?? desktop.screen else { return }
         care?.open(corner: corner, on: screen.visibleFrame)
+        schedule(0)
     }
 
     private func prepareCare(_ engine: Engine) {

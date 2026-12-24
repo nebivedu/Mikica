@@ -1,0 +1,39 @@
+# Tries Mikica on Macs that are really used, with many apps open. Only for tests, on this branch.
+name: Busy Mac
+
+on:
+  push:
+    branches: [busy-mac]
+
+permissions:
+  contents: read
+
+jobs:
+  busy:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15-intel, macos-26-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: node tools/build.mjs && bash mac/build.sh
+      - name: A day at the desk
+        run: bash tools/busy/run.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: busy-${{ matrix.mac }}
+          path: |
+            shots
+            !shots/*.mov
+            !shots/*.jpg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: films-${{ matrix.mac }}
+          path: |
+            shots/*.mov
+            shots/*.jpg

@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>A film that keeps the Mac busy</title>
+<style>body{margin:0;background:#101418;color:#eee;font:16px system-ui}canvas{display:block;width:100vw;height:80vh}p{padding:0 20px}</style>
+<canvas width="960" height="540"></canvas><p>Moving pictures at full speed, like a video call.</p>
+<script>
+const canvas = document.querySelector('canvas'), context = canvas.getContext('2d');
+const dots = Array.from({ length: 260 }, (_, n) => ({ x: (n * 137) % 960, y: (n * 71) % 540, r: 10 + (n % 34), v: 1 + (n % 5) }));
+(function draw(time) {
+  context.fillStyle = 'rgba(16,20,24,.25)'; context.fillRect(0, 0, 960, 540);
+  dots.forEach((dot, n) => { context.fillStyle = `hsl(${(time / 20 + n * 5) % 360} 70% 60% / .7)`; context.beginPath(); context.arc((dot.x + time * dot.v / 20) % 960, dot.y + Math.sin(time / 400 + n) * 30, dot.r, 0, 7); context.fill(); });
+  requestAnimationFrame(draw);
+})(0);
+</script>

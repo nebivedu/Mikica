@@ -133,6 +133,18 @@ final class Engine {
     func notes() -> [String] { cat.invokeMethod("notes", withArguments: [])?.toArray() as? [String] ?? [] }
     func set(notes: [String]) { cat.invokeMethod("setNotes", withArguments: [notes]) }
 
+    /// For tests: where she is and what she does.
+    func whereabouts() -> (Int, Int, String, String, String) {
+        let now = cat.invokeMethod("status", withArguments: [])?.toDictionary() ?? [:]
+        let word = { (name: String) in (now[name] as? String ?? "-").replacingOccurrences(of: " ", with: "_") }
+        return (Int(Engine.number(now["x"]) ?? 0), Int(Engine.number(now["y"]) ?? 0), word("motion"), word("on"), word("doing"))
+    }
+
+    func things() -> String {
+        let all = cat.invokeMethod("status", withArguments: [])?.toDictionary()?["things"] as? [[String: Any]] ?? []
+        return all.map { "\($0["kind"] ?? "?"):\(Int(Engine.number($0["x"]) ?? 0)):\(Int(Engine.number($0["y"]) ?? 0))" }.joined(separator: " ")
+    }
+
     func save() -> String? {
         guard let text = cat.invokeMethod("save", withArguments: [Date().timeIntervalSince1970]), text.isString else { return nil }
         return text.toString()

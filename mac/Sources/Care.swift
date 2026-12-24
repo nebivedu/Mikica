@@ -219,6 +219,7 @@ final class CarePanel: NSObject {
     private static let size = NSSize(width: 424, height: 376)
 
     var isOpen: Bool { window.isVisible }
+    var frame: NSRect { window.frame }
 
     init(_ links: Links) {
         self.links = links

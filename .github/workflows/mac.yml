@@ -3,7 +3,7 @@ name: Mac app
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 

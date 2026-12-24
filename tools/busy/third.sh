@@ -29,6 +29,11 @@ hand click $((px + 148 + 160)) $((py + 106 + 300)); sleep 0.6; things "perhaps u
 for n in 1 3 4 5 6; do page $n; snap "54-page-$n"; done; shut; sleep 1; snap 55-desk
 events 'tell appearance preferences to set dark mode to true'; sleep 1.5; page 2; snap 56-dark; shut; events 'tell appearance preferences to set dark mode to false'; sleep 1
 
+say "Over a black wallpaper"
+black=$(ls "/System/Library/Desktop Pictures/Solid Colors/Black.png" 2>/dev/null); [ -n "$black" ] && hand wallpaper "$black" | tee -a "$out/story.txt"
+for name in TextEdit Calendar Finder Notes Calculator Safari; do hide "$name"; done; sleep 1; page 2; snap 56-black; page 6; snap 56-black-settings; shut
+[ -n "$picture" ] && hand wallpaper "$picture" > /dev/null; for name in Safari Notes Finder Calendar TextEdit; do unhide "$name"; done; front TextEdit; sleep 1
+
 say "A feather held high"
 tile 1 0 1; for try in 1 2 3; do cat_at; hand move $((cx + 60)) $((cy - 165)) 0.8; sleep 2.5; snap "57-feather-$try"; cat_at; say "feather: $motion $doing at $cx $cy"; done
 panel; events 'key code 53' > /dev/null; less 1 0 1; shut

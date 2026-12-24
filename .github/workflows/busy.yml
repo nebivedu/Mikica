@@ -19,9 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build
-        run: echo "not needed to look at windows"
+        run: node tools/build.mjs && bash mac/build.sh
       - name: A day at the desk
-        run: bash tools/busy/bounds.sh
+        run: bash tools/busy/fourth.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:

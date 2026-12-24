@@ -9,9 +9,10 @@ const ELBOW_ROOM = 5;    // dots between two things
 const NEXT_TO_HER = 74;  // dots from her to something new
 const DROP_FROM = 110; // dots it falls
 
-/** What she is on, but not a thing: new things should not land on her tree. */
+/** What new things land on: what she is on, but not her tree, and not a window right below the menu bar, where only she fits. */
 function groundOf({ cat, props }, surfaces) {
   const here = surfaceUnder(surfaces, cat.on, cat.x) ?? surfaces[0];
+  if (here.sunk) return surfaces[0];
   if (!here.thing) return here;
   const thing = props.find(({ id }) => id === here.thing);
   return surfaces.find(({ id, thing: other }) => !other && id === thing?.on) ?? surfaces[0];

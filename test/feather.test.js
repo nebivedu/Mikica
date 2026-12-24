@@ -55,3 +55,10 @@ test('far above her reach she only begs for it', () => {
   const leaps = []; play(1, 560, 20, (now) => { if (now.cat.on === null) leaps.push(now); });
   assert.equal(leaps.length, 0);
 });
+
+test('she lets go of a feather that is carried off the screen', () => {
+  const world = (x) => desk({ away: 0, cursor: { x, y: FLOOR_Y - 220 } }), caught = live(placed({ x: 1200 }, 2), 40, { world: () => world(1350), events: choose('play.feather'), until: (now) => now.cat.clasp });
+  let [x, far] = [1350, 0];
+  live(caught, 3, { world: () => world(x = Math.min(1900, x + 14)), each: (now) => { far = Math.max(far, now.cat.x); } });
+  assert.ok(far <= 1440, `she was at ${far}`);
+});

@@ -59,6 +59,8 @@ test('a page can be cleared at once without touching the other pages', () => {
   assert.equal(page('decor').clear, null);
   const cleared = pick(all, 'clear.place');
   assert.deepEqual(cleared.props.map(({ kind }) => kind).sort(), ['fish', 'shelf']);
+  assert.doesNotMatch(panelOf(cleared).undo.text, /everything/i, 'there is more elsewhere');
+  assert.equal(panelOf(cleared).settings.actions[0].id, 'clear.all');
 });
 
 test('of joined pieces the one that carries nothing goes first', () => {
@@ -106,4 +108,33 @@ test('both languages have every word', () => {
     assert.ok(texts.every((text) => typeof text === 'string' && text && !text.includes('undefined')), JSON.stringify(texts));
   }
   assert.ok(Object.keys(CATALOG).length === 6);
+});
+
+test('undo never brings back more than there may be', () => {
+  const single = ['play.yarn', 'play.mouse', 'play.box', 'place.towel'], twice = pick(placed(), ...single, 'clear.all', ...single, 'undo');
+  assert.deepEqual(['yarn', 'mouse', 'box', 'towel'].map((kind) => count(twice, kind)), [1, 1, 1, 1]);
+  const cushions = Array(6).fill('place.cushion');
+  assert.equal(count(pick(placed(), ...cushions, 'clear.place', ...cushions, 'undo'), 'cushion'), 6);
+  assert.equal(count(pick(placed(), ...cushions, 'clear.place', 'place.cushion', 'place.cushion', 'undo'), 'cushion'), 6, 'as many as there is room for');
+  const lots = CATALOG.place.slice(1).flatMap((kind) => Array(4).fill(`place.${kind}`)), full = pick(placed(), ...lots, 'clear.all', ...lots, 'undo');
+  assert.equal(lots.length, 32);
+  assert.equal(full.props.length, 32);
+});
+
+test('what hung on something that was put away hangs on it again after undo', () => {
+  const windows = (x = 0) => [box({ x: 300 + x })], world = (x) => desk({ windows: windows(x) });
+  const shelf = put(placed(), 'shelf', 1050, 505, windows()), { id } = shelf.props[0];
+  const both = put(shelf, 'scratcher', 1075, 581, windows()), under = both.props.find(({ kind }) => kind === 'scratcher');
+  assert.equal(under.tie?.to, id);
+  const without = live(both, 1, { world: world(), events: choose('away.shelf') });
+  assert.equal(without.props.length, 1);
+  const back = live(without, 0.5, { world: world(), events: choose('undo') }), moved = live(back, 1, { world: world(-100) });
+  assert.equal(propOf(back, under.id).tie?.to, id);
+  assert.ok(Math.abs(propOf(moved, under.id).x - under.x + 100) < 2, 'and moves along with the window');
+});
+
+test('putting away nothing does not forget what was put away before', () => {
+  const hand = desk({ cursor: { x: 700, y: 400 }, away: 0 }), go = (state, id) => live(state, 0.4, { world: hand, events: choose(id) });
+  const after = ['place.house', 'clear.all', 'play.laser', 'clear.all', 'undo'].reduce(go, placed());
+  assert.deepEqual(after.props.map(({ kind }) => kind), ['house']);
 });

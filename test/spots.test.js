@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CATALOG } from '../src/catalog.js';
 import { create } from '../src/index.js';
 import { WIDE } from '../src/spots.js';
+import { surfacesOf } from '../src/world.js';
 import { box, choose, desk, live, placed } from './help.mjs';
 
 const SIZE = 1.5;
@@ -44,4 +45,14 @@ test('when she sits on her tree, new things do not land on top of it', () => {
 test('every width is that of the picture', () => {
   const cat = create({ world: desk(), seed: 3 }), arts = Object.fromEntries(cat.panel().tabs.flatMap(({ items }) => items).map((item) => [item.id.split('.')[1], item.art]));
   for (const [kind, wide] of Object.entries(WIDE)) assert.ok(Math.abs(cat.picture(arts[kind]).w - wide) <= 1, `${kind}: ${cat.picture(arts[kind]).w}`);
+});
+
+test('from a window right below the menu bar things fall to the floor, side by side as well', () => {
+  const world = desk({ windows: [box({ x: 0, y: 25, w: 1440, h: 790 })] }), ledge = surfacesOf(world, 1.5).find(({ id }) => id === 'w');
+  assert.ok(ledge.sunk);
+  let state = live(placed({ x: 700, y: ledge.y, on: 'w', left: 0, right: 1440 }), 0.5, { world });
+  assert.equal(state.cat.on, 'w');
+  for (const kind of ['cushion', 'tower', 'house']) state = live({ ...state, cat: { ...state.cat, x: 700, y: ledge.y, on: 'w', vx: 0, vy: 0, facing: -1 } }, 2.5, { world, events: choose(`place.${kind}`) });
+  state = live(state, 3, { world });
+  assert.deepEqual([state.props.map(({ on }) => on), overlaps(state.props)], [['floor', 'floor', 'floor'], []]);
 });

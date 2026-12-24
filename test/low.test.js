@@ -76,7 +76,7 @@ test('she can also climb the side of a window that is nearly as high as the scre
 test('her things do not end up in front of a window that fills the screen', () => {
   const world = desk({ windows: [big(0)] }), there = live(placed({ x: 700 }), 3, { world, events: choose('place.cushion') });
   assert.equal(there.props[0].on, 'floor');
-  const { state } = on(0), given = live(doing(state, stay('sit', 30)), 4, { world, events: choose('play.yarn') });
+  const { state } = on(0), given = live(doing(state, stay('sit', 30)), 4, { world, events: choose('play.yarn'), until: ({ props }) => props[0].on !== null });
   assert.equal(given.props[0].on, 'floor');
 });
 

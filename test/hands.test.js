@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { WORDS } from '../src/words.js';
 import assert from 'node:assert/strict';
 import { create } from '../src/index.js';
 import { stay } from '../src/plans.js';
@@ -91,4 +92,18 @@ test('the panel shows her needs, a picture for everything, and the towel in her 
     assert.ok(group('place').includes('place.towel') && !group('play').some((id) => id.includes('towel')));
   }
   assert.equal(cat.picture('pose:constructor'), null);
+});
+
+test('whoever holds something for the first time is told how to put it down, and only until they have done it', () => {
+  const world = (more) => desk({ cursor: { x: 700, y: 500 }, away: 0, ...more }), cat = create({ world: world(), seed: 4 });
+  const run = (pick, more = {}, seconds = 0.3) => { if (pick) cat.choose(pick); let last; for (let t = 0; t < seconds; t += 1 / 30) last = cat.tick(world(more), 1 / 30); return last.card?.text; };
+  assert.equal(run('play.laser'), WORDS.en.putDown);
+  assert.equal(run(null, {}, 8), undefined, 'the words go away by themselves');
+  assert.equal(run('play.feather'), WORDS.en.putDown, 'it is still in the hand of somebody who does not know');
+  assert.equal(run(null, { pressed: true }), undefined, 'a click puts it down, and the words are gone');
+  run(null);
+  assert.equal(run('play.laser'), undefined, 'now they know');
+  const again = create({ world: world(), seed: 4, saved: cat.save(5), now: 6 });
+  again.choose('play.laser');
+  assert.equal(again.tick(world(), 1 / 30).card, null, 'also the next day');
 });

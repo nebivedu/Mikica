@@ -3,9 +3,11 @@ import AppKit
 /// Colors of the panel: her pink towel and warm paper.
 enum Paint {
     static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor { NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1) }
-    static let ink = rgb(43, 37, 48), soft = rgb(85, 73, 92), paper = rgb(255, 250, 252)
+    static let ink = rgb(43, 37, 48), soft = rgb(74, 63, 81), paper = rgb(255, 250, 252)
     static let towel = rgb(162, 90, 131), towelSoft = rgb(241, 220, 231), towelLight = rgb(255, 233, 244)
     static let low = rgb(168, 50, 44)
+    /// Lies on the glass, so that words stay readable over any wallpaper.
+    static let veil = paper.withAlphaComponent(0.5)
 }
 
 /// Counts from the top, like the script and like reading does.
@@ -73,7 +75,7 @@ final class Tile: HoverButton {
         shape.fill()
         (isOut ? Paint.towel.withAlphaComponent(0.45) : NSColor(white: 1, alpha: 0.6)).setStroke()
         shape.stroke()
-        if let picture { Tile.draw(picture, in: NSRect(x: 8, y: 6, width: bounds.width - 16, height: 55)) }
+        if let picture { Tile.draw(picture, in: NSRect(x: 8, y: 7, width: bounds.width - 16, height: 51)) }
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         style.lineBreakMode = .byTruncatingTail

@@ -44,6 +44,7 @@ export function readSaved(saved, now) {
       mute: data.settings?.mute === true,
       grab: data.settings?.grab !== false,
       met: data.settings?.met === true, // somebody has read who she is
+      drops: data.settings?.drops === true, // and knows how to put down what hangs on the cursor
     },
     things: readThings(data.things),
     notesRead: Number.isInteger(data.notesRead) && data.notesRead >= 0 ? data.notesRead : 0,

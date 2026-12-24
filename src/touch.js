@@ -1,5 +1,5 @@
 import { clamp } from './raster.js';
-import { ALL, COURSE, highOf, IN_AIR, isFixed, lasts, MOST, MOST_PIECES, offers, PIECES, TOPS } from './catalog.js';
+import { ALL, COURSE, highOf, IN_AIR, isFixed, lasts, offers, PIECES, PORTIONS, roomForKind, TOPS } from './catalog.js';
 import { jointFor, jointNear, roomFor } from './joints.js';
 import { addBit, addProp, bodyPoint, dropProp, LOUDNESS, need, play, propOf, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
 import { bedPlan, coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, napPlan, stay, stayIn, zoomies } from './plans.js';
@@ -8,10 +8,12 @@ import { hearts, interrupt } from './acts.js';
 import { bringBackLast, clearAway, takeAway } from './tidy.js';
 import { letGoAt, MOUSE_FUEL } from './props.js';
 import { besideHer } from './spots.js';
+import { WORDS } from './words.js';
 
 const DRAG = 6;              // points the mouse moves before a click becomes a drag
 const LIFT = 32;             // dots a lying cat has to be pulled up before she is picked up
 const FASTEST = 1500;        // throwing speed limit
+const ADVICE = 5;            // seconds the words on how to put something down stay
 const SNAP = 14;             // dots below an edge that still count as put down on it
 const BUSY = new Set(['held', 'fall', 'eat', 'treat', 'gift', 'pet', 'rub', 'crazy']);
 const PURR_AS = { sleep: 'purrSleep', purrSleep: 'purrSleep', loaf: 'purrLoaf', perch: 'purrLoaf', flop: 'purrFlop', sploot: 'purrFlop', belly: 'purrFlop', box: 'purrBox', duck: 'purrBox', den: 'purrDen' };
@@ -43,10 +45,14 @@ export function trackCursor(state, { world, dt }) {
 
 /** What hangs on the cursor falls from it: after a drag when the button comes up, after a click with the next click. */
 function letHeldGo(state, how) {
-  const { cursor } = state, gently = (v) => clamp(v * 0.4, -400, 400);
-  return state.props.filter((prop) => prop.held === how).reduce((next, { id, kind }) => (kind === 'laser' ? dropProp(next, id)
-    : setProp(next, id, { held: null, on: null, t: 0, interest: 1, vx: gently(cursor.vx), vy: gently(cursor.vy) })), state);
+  const { cursor } = state, gently = (v) => clamp(v * 0.4, -400, 400), falling = state.props.filter((prop) => prop.held === how);
+  const known = how === 'click' && falling.length ? { ...state, card: null, settings: { ...state.settings, drops: true } } : state;
+  return falling.reduce((next, { id, kind }) => (kind === 'laser' ? dropProp(next, id)
+    : setProp(next, id, { held: null, on: null, t: 0, interest: 1, vx: gently(cursor.vx), vy: gently(cursor.vy) })), known);
 }
+
+/** Words on how to put it down, for somebody who has never done it. */
+const withAdvice = (state) => (state.settings.drops ? state : { ...state, card: { text: WORDS[state.settings.lang].putDown, until: state.clock + ADVICE } });
 
 function letGo(state, tools) {
   const { grip, cursor } = state, free = { ...state, grip: null };
@@ -215,7 +221,6 @@ function besideOthers(piece, at, others, world, size) {
   return jointFor(piece, place, others, world, size) ?? { ...place, tie: null };
 }
 
-const PORTIONS = 3; // of one food that may stand around
 
 /** Food from the menu: what she has begun or refused is full and fresh again, otherwise there is one more portion. */
 function serve(state, kind, tools) {
@@ -247,15 +252,16 @@ const oldest = (some, props) => (some.find((prop) => !props.some((other) => othe
 function offer(state, kind, { x, y }, taken = false) {
   const same = state.props.filter((prop) => prop.kind === kind);
   if (MANY(kind)) {
-    const all = state.props.filter((prop) => lasts(prop.kind)), full = same.length >= (isFixed(kind) ? MOST_PIECES : MOST) ? same : all.length >= ALL ? all : null;
+    const all = state.props.filter((prop) => lasts(prop.kind)), full = same.length >= roomForKind(kind) ? same : all.length >= ALL ? all : null;
     const tooMany = full && oldest(full, state.props);
     return play(addProp(dropProp(state, tooMany), kind, x, y, { fresh: true, ...(isFixed(kind) ? { on: IN_AIR } : {}) }), 'chirp', 0.4);
   }
   if (FOOD[kind]) return play(addProp({ ...state, props: state.props.filter((prop) => prop.kind !== kind || prop.left === 1).filter((prop, _, all) => prop.kind !== kind || all.filter((p) => p.kind === kind).indexOf(prop) < PORTIONS - 1) }, kind, x, y), 'chirp', 0.4);
   const others = { ...state, props: state.props.filter((prop) => prop.kind !== kind && !(HELD.includes(kind) && HELD.includes(prop.kind))) };
-  if (same.some((prop) => prop.held || kind === 'box' || kind === 'towel') && !taken) return others;
+  if (same.some((prop) => prop.held || kind === 'box' || kind === 'towel') && !taken) return { ...others, card: same.some((prop) => prop.held) ? null : state.card };
   const extra = HELD.includes(kind) ? { held: taken ? 'drag' : 'click' } : kind === 'mouse' ? { fuel: MOUSE_FUEL, heading: x > state.cat.x ? 1 : -1 } : kind === 'towel' ? { fresh: true } : {};
-  return play(addProp(others, kind, x, y, extra), 'chirp', 0.4);
+  const given = play(addProp(others, kind, x, y, extra), 'chirp', 0.4);
+  return extra.held === 'click' ? withAdvice(given) : given;
 }
 
 /** Pulled out of the panel: it is in the hand at once and falls where it is let go. */

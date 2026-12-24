@@ -148,21 +148,36 @@ final class MinusButton: HoverButton {
         return NSBezierPath(ovalIn: NSRect(x: bounds.midX - size / 2, y: bounds.midY - size / 2, width: size, height: size))
     }
 
+    /// Comes up out of its middle, for somebody who does not mind movement.
+    func popUp() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        wantsLayer = true
+        let middle = MinusButton.side / 2, small = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(middle, middle, 0), 0.4, 0.4, 1), -middle, -middle, 0)
+        let grow = CASpringAnimation(keyPath: "transform")
+        grow.fromValue = NSValue(caTransform3D: small)
+        grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        grow.damping = 14
+        grow.stiffness = 420
+        grow.duration = 0.35
+        layer?.add(grow, forKey: "popUp")
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         NSGraphicsContext.saveGraphicsState()
         let shade = NSShadow()
-        shade.shadowColor = Paint.rgb(74, 28, 56).withAlphaComponent(0.38)
+        shade.shadowColor = Paint.rgb(74, 28, 56).withAlphaComponent(0.45)
         shade.shadowBlurRadius = 4
         shade.shadowOffset = NSSize(width: 0, height: -1.5)
         shade.set()
         NSColor.white.setFill()
         shape.fill()
         NSGraphicsContext.restoreGraphicsState()
-        NSGradient(colors: [.white, Paint.rgb(251, 234, 243), Paint.rgb(isHighlighted ? 222 : 237, isHighlighted ? 180 : 207, isHighlighted ? 203 : 224)])?
-            .draw(in: shape, relativeCenterPosition: NSPoint(x: -0.3, y: -0.5))
-        NSColor.white.setStroke()
-        shape.stroke()
-        (isUnder ? Paint.low : Paint.rgb(107, 51, 84)).setFill()
+        let glass = NSBezierPath(ovalIn: shape.bounds.insetBy(dx: 1.5, dy: 1.5)), box = glass.bounds
+        let (top, bottom) = isHighlighted ? (Paint.rgb(171, 101, 144), Paint.rgb(118, 56, 92)) : isUnder ? (Paint.rgb(220, 145, 191), Paint.rgb(160, 84, 130)) : (Paint.rgb(204, 132, 175), Paint.rgb(143, 74, 115))
+        NSGradient(starting: top, ending: bottom)?.draw(in: glass, angle: 90)
+        let light = NSBezierPath(roundedRect: NSRect(x: box.minX + 2.5, y: box.minY + 0.5, width: box.width - 5, height: 8), xRadius: 4, yRadius: 4) // from above, like on a glass bead
+        NSGradient(starting: NSColor(white: 1, alpha: 0.75), ending: NSColor(white: 1, alpha: 0.05))?.draw(in: light, angle: 90)
+        NSColor.white.setFill()
         NSBezierPath(roundedRect: NSRect(x: bounds.midX - 5, y: bounds.midY - 1.25, width: 10, height: 2.5), xRadius: 1.25, yRadius: 1.25).fill()
     }
 }

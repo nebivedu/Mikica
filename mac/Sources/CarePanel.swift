@@ -124,10 +124,10 @@ final class CarePanel: NSObject {
             page.addSubview(line)
         }
         let reach = CarePanel.reach, full = CarePanel.body // the page is larger than its pictures, because nothing outside of it could be clicked
-        let body = TopView(frame: NSRect(x: full.minX - reach, y: full.minY - reach, width: full.width + reach, height: full.height + reach))
+        let body = TopView(frame: NSRect(x: full.minX - reach, y: full.minY - reach, width: full.width + reach + GlassView.room, height: full.height + reach))
         body.setBoundsOrigin(NSPoint(x: -reach, y: -reach))
+        page.addSubview(body) // first, because what is on it may move at once
         if let group = care.tabs.first(where: { $0.id == chosen }) { fill(body, with: group, undo: care.undo) } else { fillSettings(body, care) }
-        page.addSubview(body)
         if isNew { for (n, piece) in body.subviews.enumerated() { Motion.arrive(piece, after: min(n, 9)) } }
         isNew = false
         out = Set(care.tabs.flatMap { $0.items.compactMap { $0.away?.id } })
@@ -136,10 +136,10 @@ final class CarePanel: NSObject {
 
     /// Lets a piece come from where it was when the panel was last drawn, or go on if it is still on its way.
     private func glide(_ view: NSView, _ name: String, _ way: Motion.Way, to place: CGFloat) {
-        let last = glides[name], isSame = last?.to == place
-        let glide = isSame ? last : Motion.Glide(from: last?.to ?? place, to: place, began: CACurrentMediaTime())
+        let last = glides[name], now = CACurrentMediaTime()
+        let glide = last.flatMap { $0.to == place ? $0 : nil } ?? Motion.Glide(way: way, from: last?.place(at: now) ?? place, to: place, began: now)
         glides[name] = glide
-        if let glide { Motion.slide(view, way, glide) }
+        Motion.slide(view, glide)
     }
 
     private func find(_ id: NSUserInterfaceItemIdentifier, in view: NSView) -> NSView? {
@@ -244,6 +244,7 @@ final class CarePanel: NSObject {
     /// What was just put away, and how to get it back.
     private func toast(_ undo: Care.Choice, at place: NSPoint = .zero, room: CGFloat = CarePanel.body.width) -> NSView {
         let words = label(undo.text, 12, .white), button = glass(undo)
+        button.look = Shine.pebble // clear glass would be too dark here for its word
         words.sizeToFit()
         let wide = min(ceil(words.frame.width), room - button.frame.width - 24)
         let toast = TopView(frame: NSRect(x: place.x, y: place.y, width: wide + button.frame.width + 24, height: 36))

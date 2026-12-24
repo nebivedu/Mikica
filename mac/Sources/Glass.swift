@@ -122,6 +122,7 @@ final class GlassButton: HoverButton {
     static let height: CGFloat = 32 // with room for its shadow
     var symbol: String?
     var isMain = false
+    var look = Shine.button
     override var gives: CGFloat { 0.93 }
 
     private var words: NSAttributedString {
@@ -133,7 +134,7 @@ final class GlassButton: HoverButton {
 
     override func draw(_ dirtyRect: NSRect) {
         let isTouched = isUnder || isHighlighted
-        Shine.draw(bounds.insetBy(dx: 2, dy: 2), corner: bounds.height, look: isMain ? (isTouched ? Shine.darkTouched : Shine.dark) : (isTouched ? Shine.full : Shine.button), shade: 2.5)
+        Shine.draw(bounds.insetBy(dx: 2, dy: 2), corner: bounds.height, look: isMain ? (isTouched ? Shine.darkTouched : Shine.dark) : (isTouched ? Shine.full : look), shade: 2.5)
         let size = words.size()
         var x = ((bounds.width - size.width - (symbol == nil ? 0 : 19)) / 2).rounded()
         if let symbol, let image = Glass.symbol(symbol, size: 12, color: isMain ? .white : Paint.ink) {

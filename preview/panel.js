@@ -90,11 +90,12 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
     return foot;
   }
 
-  /** Shows something as it was when the panel was last drawn, and then lets it move to how it is now. */
-  function glide(key, now, show) {
-    show(before.get(key) ?? now);
-    if (before.has(key) && before.get(key) !== now) later.push(() => show(now));
-    before.set(key, now);
+  /** Puts a piece of glass where it belongs, but lets it come from where the one before it is right now, perhaps still on its way. */
+  function glide(key, node, place) {
+    const last = before.get(key), from = last?.isConnected ? getComputedStyle(last).transform : 'none';
+    node.style.transform = from === 'none' ? place : from;
+    if (from !== 'none') later.push(() => { node.style.transform = place; });
+    before.set(key, node);
   }
 
   function settingsPage(settings) {
@@ -102,16 +103,16 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
     for (const { title, items } of settings.rows) {
       const row = make('div', 'choice'), line = make('div'), thumb = make('i', 'thumb'), at = items.findIndex(({ checked }) => checked);
       thumb.style.width = `calc((100% - 4px) / ${items.length})`;
-      glide(`row.${items[0].id}`, at, (n) => { thumb.style.transform = `translateX(${n * 100}%)`; });
+      glide(`row.${items[0].id}`, thumb, `translateX(${at * 100}%)`);
       line.append(thumb);
       for (const item of items) { const node = button('', item.title, item.id, () => pick(item.id)); node.setAttribute('aria-pressed', String(item.checked)); line.append(node); }
       row.append(make('label', '', title), line);
       all.append(row);
     }
     for (const { id, title, checked } of settings.switches.filter((item) => !item.id.startsWith('app.'))) {
-      const row = button('row', title, id, () => pick(id));
+      const row = button('row', title, id, () => pick(id)), set = (on) => row.setAttribute('aria-checked', String(on));
       row.setAttribute('role', 'switch'); row.append(make('u'));
-      glide(id, checked, (on) => row.setAttribute('aria-checked', String(on)));
+      set(before.get(id) ?? checked); later.push(() => set(checked)); before.set(id, checked);
       others.append(row);
     }
     actions.append(...settings.actions.filter((item) => !item.id.startsWith('app.')).map((item) => (item.text ? toastOf(item) : button('glass', item.title, item.id, () => pick(item.id)))));
@@ -151,8 +152,8 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
       body.append(tiles, footOf(now, data.undo));
     } else body.append(...settingsPage(data.settings));
     pages.append(tabs, body);
-    const lens = make('i', 'lens'), turned = before.has('page') && before.get('page') !== page;
-    glide('page', page, (id) => { lens.style.transform = `translateY(${39 * [...tabs.querySelectorAll('button')].findIndex((tab) => tab.dataset.key === `tab.${id}`)}px)`; });
+    const lens = make('i', 'lens'), turned = box.dataset.page !== undefined && box.dataset.page !== page;
+    glide('page', lens, `translateY(${39 * [...tabs.children].findIndex((tab) => tab.dataset.key === `tab.${page}`)}px)`);
     tabs.prepend(lens);
     if (turned) { body.classList.add('fresh'); [...body.querySelectorAll('.slot, .group, .actions, .foot')].forEach((node, n) => node.style.setProperty('--n', n)); }
     box.replaceChildren(headOf(data), pages);

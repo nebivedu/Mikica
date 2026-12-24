@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { bubbleArt } from '../src/bubble.js';
+import { ICON_COLORS } from '../src/icons.js';
 
 const read = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 /** Between blue and pink on the colour wheel, and strong enough to be seen. */
@@ -28,6 +29,7 @@ test('nothing on the panel, the welcome card or the page of clips is purple', ()
   const paints = fs.readdirSync(new URL('../mac/Sources/', import.meta.url)).flatMap((name) => rgb(read(`mac/Sources/${name}`), 'rgb'));
   assert.ok(paints.length > 5);
   assert.deepEqual(paints.filter(isPurple), []);
+  assert.deepEqual(Object.entries(ICON_COLORS).filter(([, color]) => isPurple(color)), [], 'the pictures of the pages and the hearts');
 });
 
 test('neither are her speech bubbles', () => {

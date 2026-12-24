@@ -16,8 +16,13 @@ class TopView: NSView {
 /// Five hearts that show how full a need is.
 final class HeartsView: TopView {
     var hearts: [CGImage] = [] { didSet { needsDisplay = true } }
+    var dot: CGFloat = 1.5
     override func draw(_ dirtyRect: NSRect) {
-        for (n, heart) in hearts.enumerated() { Tile.draw(heart, in: NSRect(x: CGFloat(n) * 15, y: 0, width: 14, height: 14)) }
+        var x: CGFloat = 0
+        for heart in hearts {
+            Tile.draw(heart, dot: dot, around: NSPoint(x: x + CGFloat(heart.width) * dot / 2, y: bounds.midY))
+            x += CGFloat(heart.width) * dot
+        }
     }
 }
 
@@ -43,7 +48,14 @@ final class PlateView: TopView {
 /// A name in the list on the left. Glass slides below the one that is open.
 final class LineButton: HoverButton {
     var chosen = false
-    var symbol = ""
+    var picture: CGImage?
+    var dot: CGFloat = 1.5
+    private var words: NSAttributedString {
+        NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: chosen ? .semibold : .regular), .foregroundColor: Paint.ink])
+    }
+    private static let wordsAt: CGFloat = 38
+    /// Whether the name fits next to its picture.
+    var isCut: Bool { LineButton.wordsAt + words.size().width > bounds.width - 4 }
     override var shape: NSBezierPath { NSBezierPath(roundedRect: bounds, xRadius: 18, yRadius: 18) }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -51,12 +63,8 @@ final class LineButton: HoverButton {
             NSColor(white: 1, alpha: isHighlighted ? 0.5 : 0.32).setFill()
             shape.fill()
         }
-        if let image = Glass.symbol(symbol, size: 13, color: Paint.ink.withAlphaComponent(chosen ? 1 : 0.75)) {
-            let size = image.size
-            image.draw(in: NSRect(x: (20 - size.width / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        }
-        let words = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: chosen ? .semibold : .regular), .foregroundColor: Paint.ink])
-        words.draw(at: NSPoint(x: 36, y: ((bounds.height - words.size().height) / 2).rounded()))
+        if let picture { Tile.draw(picture, dot: dot, around: NSPoint(x: 21, y: bounds.midY)) }
+        words.draw(at: NSPoint(x: LineButton.wordsAt, y: ((bounds.height - words.size().height) / 2).rounded()))
     }
 }
 
@@ -96,10 +104,27 @@ final class Tile: HoverButton {
     static func draw(_ picture: CGImage, in box: NSRect) {
         let (w, h) = (CGFloat(picture.width), CGFloat(picture.height))
         let scale = [3, 2.5, 2, 1.5, 1].first { w * $0 <= box.width && h * $0 <= box.height } ?? min(box.width / w, box.height / h)
-        let size = NSSize(width: w * scale, height: h * scale)
-        let place = NSRect(x: (box.midX - size.width / 2).rounded(), y: (box.midY - size.height / 2).rounded(), width: size.width, height: size.height)
-        NSImage(cgImage: picture, size: size).draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
-                                                   hints: [.interpolation: NSNumber(value: (scale < 1 ? NSImageInterpolation.high : .none).rawValue)])
+        draw(picture, dot: scale, around: NSPoint(x: box.midX, y: box.midY))
+    }
+
+    /// Draws a picture with so many points for each of its dots. Where a dot is not a whole number of the screen's pixels, the picture is
+    /// drawn large and then scaled down, because its dots would be of different widths.
+    static func draw(_ picture: CGImage, dot: CGFloat, around middle: NSPoint) {
+        let size = NSSize(width: CGFloat(picture.width) * dot, height: CGFloat(picture.height) * dot)
+        let place = NSRect(x: (middle.x - size.width / 2).rounded(), y: (middle.y - size.height / 2).rounded(), width: size.width, height: size.height)
+        let pixels = abs(NSGraphicsContext.current?.cgContext.convertToDeviceSpace(CGSize(width: dot, height: 0)).width ?? dot * 2)
+        let isExact = pixels >= 1 && abs(pixels - pixels.rounded()) < 0.01
+        let image = isExact ? picture : enlarged(picture, by: Int(pixels.rounded(.up)) * 2) ?? picture
+        NSImage(cgImage: image, size: size).draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+                                                 hints: [.interpolation: NSNumber(value: (isExact ? NSImageInterpolation.none : .high).rawValue)])
+    }
+
+    private static func enlarged(_ picture: CGImage, by times: Int) -> CGImage? {
+        let (w, h) = (picture.width * times, picture.height * times)
+        guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .none
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return context.makeImage()
     }
 
     override func mouseDown(with event: NSEvent) {

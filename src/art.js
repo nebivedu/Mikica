@@ -1,5 +1,6 @@
 import { BOWL_FRAMES, books, cushion, fishbowl, parcel, tree } from './decor.js';
 import { COURSE_ART } from './course.js';
+import { ICON_COLORS, ICON_ROWS } from './icons.js';
 import { createCanvas, drawTube, LIGHT, outline, pack, rampOf, shadeIndex } from './raster.js';
 
 const C = {
@@ -11,8 +12,7 @@ const C = {
   u: pack(228, 140, 98), q: pack(198, 102, 64), Q: pack(152, 72, 46), e: pack(92, 158, 84), E: pack(56, 112, 58), c: pack(150, 220, 246), m: pack(221, 196, 208), v: pack(176, 130, 220), V: pack(126, 84, 176),
 };
 
-/** What is missing in the hearts of the panel is as pale as its glass. */
-const PALE = { ...C, m: pack(226, 229, 232) };
+const PANEL = Object.fromEntries(Object.entries(ICON_COLORS).map(([letter, rgb]) => [letter, pack(...rgb)]));
 
 /** Turns rows of letters into a dot image {w, h, dots}; a point is transparent. */
 function art(text, colors = C) {
@@ -339,30 +339,7 @@ export const ART = Object.freeze({
     ......kQQQQQQQk........
     .......kkkkkkk.........`),
   parcel, books, cushion, tree, ...COURSE_ART,
-  heartFull: art(`
-    .kk.kk.
-    kprkrrk
-    kPrrrrk
-    krrrrRk
-    .krrRk.
-    ..kRk..
-    ...k...`),
-  heartHalf: art(`
-    .kk.kk.
-    kprkmmk
-    kPrrmmk
-    krrrmmk
-    .krrmk.
-    ..kRk..
-    ...k...`, PALE),
-  heartEmpty: art(`
-    .kk.kk.
-    kmmkmmk
-    kmmmmmk
-    kmmmmmk
-    .kmmmk.
-    ..kmk..
-    ...k...`, PALE),
+  ...Object.fromEntries(Object.entries(ICON_ROWS).map(([name, rows]) => [name, art(rows, PANEL)])),
   ...Object.fromEntries(Array.from({ length: BOWL_FRAMES }, (_, n) => [`fishbowl${n}`, fishbowl(n)])),
   towelBack: towel(false),
   towelFront: towel(true),

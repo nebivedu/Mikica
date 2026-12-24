@@ -90,6 +90,7 @@ enum Glass {
 /// A window without a frame that may still be used with the keyboard.
 final class CareWindow: NSPanel {
     var onCancel: (() -> Void)?
+    var onBeside: (() -> Void)? // after a click in the room around the glass
     var around = NSEdgeInsets()
     /// Where its glass is on the screen, without the room around it.
     var glass: NSRect {
@@ -100,10 +101,17 @@ final class CareWindow: NSPanel {
     override func cancelOperation(_ sender: Any?) { onCancel?() }
 }
 
-/// The empty room around the glass. A click there is a click next to the panel.
+/// The empty room around the glass. A click there is a click next to the panel. Clicks on the glass that nothing on it took come up
+/// to here as well, and they do nothing.
 final class RoomView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { (window as? CareWindow)?.onCancel?() }
+    override func mouseDown(with event: NSEvent) { tell(event) }
+    override func rightMouseDown(with event: NSEvent) { tell(event) }
+    private func tell(_ event: NSEvent) {
+        let place = convert(event.locationInWindow, from: nil)
+        guard !subviews.contains(where: { $0.frame.contains(place) }) else { return }
+        (window as? CareWindow)?.onBeside?()
+    }
 }
 
 /// A button that knows whether the cursor is on it.

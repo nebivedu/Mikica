@@ -34,8 +34,6 @@ final class CarePanel: NSObject {
     private static let body = NSRect(x: 148, y: 106, width: 328, height: 322)
     private static let foot: CGFloat = 278 // from the top of a page
     private static let reach: CGFloat = 12 // how far a minus and the room around it lie over the corner of a picture
-    private static let symbols = ["feed": "fork.knife", "play": "tennisball.fill", "place": "bed.double.fill", "climb": "macwindow",
-                                  "decor": "leaf.fill", "ask": "bubble.left.fill", "settings": "slider.horizontal.3"]
 
     var isOpen: Bool { window.isVisible }
     var frame: NSRect { window.glass }
@@ -45,6 +43,7 @@ final class CarePanel: NSObject {
         window = Glass.window(page, corner: CarePanel.corner)
         super.init()
         window.onCancel = { [weak self] in self?.close() }
+        window.onBeside = { [weak self] in self?.close() }
     }
 
     /// corner is where its top right corner should be, in screen coordinates; it always stays on the screen.
@@ -106,7 +105,7 @@ final class CarePanel: NSObject {
         let focused = (window.firstResponder as? NSView)?.identifier // the keyboard stays where it was
         page.subviews.forEach { $0.removeFromSuperview() }
         page.addSubview(head(care))
-        let groups = care.tabs.map { ($0.id, $0.title) } + [("settings", care.settings)]
+        let groups = care.tabs.map { ($0.id, $0.title, $0.icon) } + [("settings", care.settings, care.settingsIcon)]
         let names = groups.indices.map { NSRect(x: 12, y: CarePanel.body.minY + CGFloat($0) * 39, width: 124, height: 36) }
         if let open = groups.firstIndex(where: { $0.0 == chosen }) {
             let lens = GlassView(names[open], corner: 18, look: Shine.lens)
@@ -117,7 +116,8 @@ final class CarePanel: NSObject {
             let line = LineButton(title: group.1, target: self, action: #selector(turn(_:)))
             line.identifier = NSUserInterfaceItemIdentifier(group.0)
             line.chosen = group.0 == chosen
-            line.symbol = CarePanel.symbols[group.0] ?? "pawprint.fill"
+            line.picture = image(group.2)
+            line.dot = CGFloat(care.dot)
             line.setAccessibilityRole(.radioButton)
             line.setAccessibilityValue(line.chosen ? 1 : 0)
             line.frame = names[n]
@@ -189,6 +189,7 @@ final class CarePanel: NSObject {
             let row = HeartsView(frame: NSRect(x: x + 62, y: y + 1, width: 75, height: 14))
             title.frame = NSRect(x: x - 2, y: y, width: 62, height: 16)
             row.hearts = need.hearts.compactMap { image($0) }
+            row.dot = CGFloat(care.dot)
             row.setAccessibilityElement(true)
             row.setAccessibilityRole(.staticText)
             row.setAccessibilityLabel(need.spoken)
@@ -345,6 +346,8 @@ final class CarePanel: NSObject {
         }
         for view in all(in: page) {
             if let words = view as? NSTextField, isCut(words) { wrong.append("\(words.stringValue) is cut off on \(id)") }
+            if let line = view as? LineButton, line.isCut || line.picture == nil { wrong.append("\(line.title) does not fit or has no picture") }
+            if let row = view as? HeartsView, row.hearts.count != 5 { wrong.append("a heart is missing on \(id)") }
         }
         return wrong
     }

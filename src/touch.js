@@ -9,16 +9,17 @@ import { bringBackLast, clearAway, takeAway } from './tidy.js';
 import { letGoAt, MOUSE_FUEL } from './props.js';
 import { besideHer } from './spots.js';
 import { WORDS } from './words.js';
+import { FLOOR } from './world.js';
+import { LYING } from './motions.js';
 
 const DRAG = 6;              // points the mouse moves before a click becomes a drag
 const LIFT = 32;             // dots a lying cat has to be pulled up before she is picked up
 const FASTEST = 1500;        // throwing speed limit
 const ADVICE = 5;            // seconds the words on how to put something down stay
-const SNAP = 14;             // dots below an edge that still count as put down on it
+const SNAP = 14, SNAP_LOW = 40; // dots below an edge that still count as put down on it; more right below the menu bar
 const BUSY = new Set(['held', 'fall', 'eat', 'treat', 'gift', 'pet', 'rub', 'crazy']);
 const PURR_AS = { sleep: 'purrSleep', purrSleep: 'purrSleep', loaf: 'purrLoaf', perch: 'purrLoaf', flop: 'purrFlop', sploot: 'purrFlop', belly: 'purrFlop', box: 'purrBox', duck: 'purrBox', den: 'purrDen' };
 const AFTER_PURR = new Set(['sleep', 'love', 'sit', 'box', 'duck', 'den']); // petted again in one of these, she starts purring again
-const LYING = new Set(['sleep', 'loaf', 'perch', 'flop', 'sploot', 'belly', 'bellyRub', 'roll', 'purrSleep', 'purrLoaf', 'purrFlop']);
 const isLying = (state) => LYING.has(state.cat.motion) && state.cat.on !== null;
 
 /** Cursor speed, how long it has been still, and drags that have begun. While she has the cursor, it is where she holds it. */
@@ -54,12 +55,16 @@ function letHeldGo(state, how) {
 /** Words on how to put it down, for somebody who has never done it. */
 const withAdvice = (state) => (state.settings.drops ? state : { ...state, card: { text: WORDS[state.settings.lang].putDown, until: state.clock + ADVICE } });
 
+/** The edge she is held to, even if the hand is a little too low; right below the menu bar it can hardly be high enough. */
+const edgeUnder = (state, surfaces) => surfaces.find((s) => s.id !== FLOOR && state.cat.y > s.y && state.cat.y - s.y < (s.low ? SNAP_LOW : SNAP) * sizeOf(state) && state.cat.x >= s.x0 && state.cat.x <= s.x1);
+
 function letGo(state, tools) {
   const { grip, cursor } = state, free = { ...state, grip: null };
   const speed = { vx: clamp(cursor.vx, -FASTEST, FASTEST), vy: clamp(cursor.vy, -FASTEST, FASTEST) };
   if (grip.what !== 'cat') return putThing(free, propOf(state, grip.what), grip, speed, tools);
   const after = tools.dice.pick([[stay('shake', 0.9), stay('groom', 4.4)], [stay('sit', 2, { face: 'cursor' }), effect('meow'), stay('meow', 0.9)], [stay('bow', 2.9)]]);
-  return interrupt(withCat(free, { ...speed, on: null, aim: null, motion: 'drop', motionT: 0 }), 'fall', [{ do: 'air' }, stay('land', 0.38), ...after]);
+  const edge = Math.hypot(speed.vx, speed.vy) < 420 && edgeUnder(state, tools.surfaces);
+  return interrupt(withCat(free, { ...speed, ...(edge ? { vx: 0, vy: 0, y: edge.y - 1 } : {}), on: null, aim: null, motion: 'drop', motionT: 0 }), 'fall', [{ do: 'air' }, stay('land', 0.38), ...after]);
 }
 
 /** Lets a thing go: it flies as fast as the hand was, or settles on the edge it was put on, even if that was a little too low. */

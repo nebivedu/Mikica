@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { create } from '../src/index.js';
-import { addProp, begin, createState, propOf, writeSaved } from '../src/state.js';
+import { addProp, createState, propOf, writeSaved } from '../src/state.js';
 import { stay } from '../src/plans.js';
 import { createScene } from '../src/scene.js';
-import { box, choose, desk, drag, FLOOR_Y, live, placed, put } from './help.mjs';
+import { box, choose, desk, FLOOR_Y, live, placed, put } from './help.mjs';
 
 const SIZE = 1.5;
 const near = (a, b, by = 1.01) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);

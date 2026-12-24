@@ -22,6 +22,13 @@ function groundOf({ cat, props }, surfaces) {
 const standsClear = (props, ground, x, half, size) => props.every((prop) => !WIDE[prop.kind] || prop.held || isFixed(prop.kind) || (prop.on !== null && prop.on !== ground.id)
   || Math.abs(prop.x - x) >= half + (WIDE[prop.kind] / 2 + ELBOW_ROOM) * size);
 
+/** Where it is the least crowded, when nothing has room to stand clear any more. */
+function leastCrowded(props, ground, places) {
+  const others = props.filter((prop) => WIDE[prop.kind] && !prop.held && !isFixed(prop.kind) && (prop.on === null || prop.on === ground.id));
+  const room = (x) => Math.min(...others.map((prop) => Math.abs(prop.x - x)));
+  return places.reduce((best, x) => (room(x) > room(best) ? x : best));
+}
+
 /** Above a free place next to her, on the same window if she sits on one; the nearest one when things stand around already. */
 export function besideHer(state, { world, surfaces }, kind = null) {
   const size = sizeOf(state), { cat } = state, here = groundOf(state, surfaces), half = (kind && WIDE[kind] ? WIDE[kind] / 2 : 0) * size;
@@ -30,6 +37,7 @@ export function besideHer(state, { world, surfaces }, kind = null) {
   const x = front > low && front < high ? front : back > low && back < high ? back : clamp(front, low, high);
   const y = Math.max(world.top + 24, Math.min(here.thing ? cat.y : here.y, world.floor) - DROP_FROM * size);
   if (!half || standsClear(state.props, here, x, half, size)) return { x, y };
-  const step = 4 * size, places = Array.from({ length: Math.floor((high - low) / step) + 1 }, (_, n) => low + n * step).filter((place) => standsClear(state.props, here, place, half, size));
-  return { x: places.sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0] ?? x, y };
+  const step = 4 * size, places = Array.from({ length: Math.floor((high - low) / step) + 1 }, (_, n) => low + n * step);
+  const clear = places.filter((place) => standsClear(state.props, here, place, half, size)).sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+  return { x: clear[0] ?? leastCrowded(state.props, here, places), y };
 }

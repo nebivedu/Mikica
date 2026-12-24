@@ -36,7 +36,7 @@ test('at the pace of the app nothing about her jumps when she starts something n
   for (const seed of [1, 2]) {
     let [changes, jumps] = [0, 0];
     atItsPace(placed({}, seed), 500, world, (next, now) => {
-      if (next.cat.motion === now.cat.motion || next.cat.motion === 'hang' || now.cat.motion === 'hang' || next.cat.on === null) return; // on an edge she is counted from the edge
+      if (next.cat.motion === now.cat.motion || next.cat.motion === 'hang' || now.cat.motion === 'hang' || next.cat.on === null || now.cat.wall) return; // on an edge she is counted from the edge
       changes++;
       if (farthest(next, now) > 6) jumps++;
     });

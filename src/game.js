@@ -51,7 +51,7 @@ function act(state, tools) {
 function welcome(state, tools) {
   const { world } = tools;
   const back = world.away < 3 && state.wasAway > LONG_AWAY;
-  const seen = { ...state, wasAway: world.away < 3 ? 0 : Math.max(state.wasAway, world.away) };
+  const seen = { ...state, wasAway: world.away < 3 && state.cat.on !== null ? 0 : Math.max(state.wasAway, world.away) };
   return back && state.cat.on !== null && !state.grip ? interrupt(seen, 'greet', greetPlan(seen, state.cursor.x, tools)) : seen;
 }
 

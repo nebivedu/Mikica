@@ -5,7 +5,7 @@ import { POSE_KEYS } from './poses.js';
 import { MOTIONS } from './motions.js';
 import { turned } from './springs.js';
 import { matParts } from './course.js';
-import { hiddenPart } from './hidden.js';
+import { boxAround, hiddenPart } from './hidden.js';
 import { ownerOf } from './things.js';
 import { sizeOf } from './state.js';
 import { mouthAt } from './plans.js';
@@ -82,7 +82,7 @@ export function createScene() {
       }
       case 'feather': return !prop.held ? [put('feather', 11)] : [put('feather', HELD_Z, { anchor: 'middle' }), ...[1, 2, 3, 4, 5, 6].map((n) =>
         sprite(state, `${prop.id}:${n}`, 'stringDot', cursor.x + ((prop.x - cursor.x) * n) / 7, cursor.y + ((prop.y - 5 * size - cursor.y) * n) / 7, HELD_Z - 1, { anchor: 'middle' }))];
-      case 'box': return [put('boxBack', 4), sprite(state, `${prop.id}:front`, 'boxFront', prop.x, prop.y, ['box', 'purrBox', 'duck'].includes(cat.motion) ? 12 : 5)];
+      case 'box': return [put('boxBack', 4), sprite(state, `${prop.id}:front`, 'boxFront', prop.x, prop.y, boxAround(state)?.id === prop.id ? 12 : 5)];
       case 'towel': return [['', 'towelBack', 4], [':front', 'towelFront', 12]] // a little lower than the floor, so her outline stays inside
         .map(([end, art, z]) => sprite(state, prop.id + end, art, prop.x, prop.y + 2 * size, z));
       case 'tree': case 'tower': case 'post': case 'steps': case 'shelf': case 'bridge': return [put(prop.kind, 3)];

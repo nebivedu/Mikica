@@ -2,7 +2,7 @@ import { clamp, clearCanvas, createCanvas, dotAt, drawLine, drawTriangle, drawTu
 import { COAT, furShader } from './fur.js';
 import { EYE, eyeDots } from './eyes.js';
 
-export const CAT_W = 124, CAT_H = 130, CAT_X = 62, CAT_GROUND = 80;
+export const CAT_W = 124, CAT_H = 152, CAT_X = 62, CAT_GROUND = 80;
 export const HEAD_RX = 13.5, HEAD_RY = 11.4;
 const HEAD_UNIT = HEAD_RX / 0.84;
 const PART = { tail: 1, farLeg: 2, body: 3, nearLeg: 4, ear: 5, inner: 6, head: 7, paw: 9, farPaw: 10 };
@@ -36,10 +36,11 @@ function knee(ax, ay, bx, by, bone, bend) {
   return [(ax + bx) / 2 - (dy / span) * out, (ay + by) / 2 + (dx / span) * out];
 }
 
+const KNEE_LOW = 3;
 function drawLeg(canvas, place, floor, { root, foot, bend, thick, far, turn = 0 }) {
   const [ax, ay] = place(...root), [bx, by] = place(foot[0], foot[1] + 3);
   const [kx, bent] = knee(ax, ay, bx, by, 8.2, bend);
-  const ky = Math.max(floor + 1, bent);
+  const ky = Math.max(foot[1] > -1.5 && ay > 0 ? KNEE_LOW : floor + 1, bent); // standing on the floor, it cannot go through it
   const shadow = far ? 0.2 : 0.04;
   const part = far ? PART.farLeg : PART.nearLeg;
   drawTube(canvas, limb([ax, ay, thick], [kx, ky, thick * 0.78], [bx, by, 2.7]), part, furShader(shadow));
@@ -139,7 +140,8 @@ function drawEars(canvas, pose, frame) {
 function drawHead(canvas, pose, frame) {
   const fur = furShader();
   const face = 0.8 * frame.sy;
-  drawTube(canvas, [{ x: frame.hx, y: frame.hy, r: HEAD_RX, ry: HEAD_RY }], PART.head, (nx, ny, nz) => {
+  const [r, ry] = [Math.hypot(HEAD_RX * frame.cr, HEAD_RY * frame.sr), Math.hypot(HEAD_RX * frame.sr, HEAD_RY * frame.cr)]; // it is a little wider than high, also when it is turned
+  drawTube(canvas, [{ x: frame.hx, y: frame.hy, r, ry }], PART.head, (nx, ny, nz) => {
     const [x, y] = [nx * frame.cr + ny * frame.sr, ny * frame.cr - nx * frame.sr];
     const around = Math.atan2(y + 0.25, x - face);
     return fur(nx, ny, nz, 16 * Math.hypot(nx, ny), 0.55 * 16 * around);
@@ -182,13 +184,21 @@ function drawEyes(canvas, pose, frame) {
   const room = Math.max(1, Math.floor(HEAD_RX) - apart - EYE / 2 - 1);
   const tilted = Math.abs(frame.roll) > TILTED;
   const [c, s] = tilted ? [frame.cr, frame.sr] : [1, 0];
-  const middle = tilted ? level[0] : clamp(level[0], frame.hx - room, frame.hx + room);
+  const along = (level[0] - frame.hx) * c + (level[1] - frame.hy) * s, back = tilted ? clamp(along, -room, room) - along : 0; // both eyes stay inside her head
+  const middle = tilted ? level[0] + back * c : clamp(level[0], frame.hx - room, frame.hx + room);
   for (const side of [-1, 1]) {
-    const [ex, ey] = [middle + side * apart * c, level[1] + side * apart * s];
+    const [ex, ey] = [middle + side * apart * c, level[1] + (back + side * apart) * s];
     const shut = side > 0 ? Math.max(pose.lid, pose.wink) : pose.lid;
-    stamp(canvas, frame, ex, ey, 7, (put) => drawEye(put, pose, side, shut));
+    if (tilted && (pose.joy > 0.5 || shut >= 0.95)) drawLidLine(canvas, pose.joy > 0.5 ? CLOSED.joy : CLOSED.asleep, [ex, ey], [c, s]);
+    else stamp(canvas, frame, ex, ey, 7, (put) => drawEye(put, pose, side, shut));
   }
   return middle;
+}
+
+/** A closed eye on a turned head: one smooth line, because turned dots would make a zigzag. */
+function drawLidLine(canvas, dots, [ex, ey], [c, s]) {
+  const line = dots.map(([x, y]) => [ex + (x + 0.5) * c - y * s, ey + (x + 0.5) * s + y * c]), inHead = (part) => part === PART.head;
+  line.slice(1).forEach(([x, y], n) => drawLine(canvas, ...line[n], x, y, COAT.lid, inHead));
 }
 
 function drawEye(put, pose, side, shut) {
@@ -237,13 +247,15 @@ function drawOpenMouth(put, open) {
 }
 
 function drawWhiskers(canvas, pose, frame) {
-  const outside = (part) => part === 0;
+  const outside = (part) => part === 0, floor = pose.tailFloor > 0 ? 1 : -Infinity;
   for (const side of [-1, 1]) {
     for (const n of [0, 1]) {
       const droop = 0.12 * side * (n ? -1 : 1) + pose.whiskers * side;
       const from = frame.onHead(side * HEAD_RX * 0.98, -2 - 3.4 * n + pose.nod * 6);
       const to = frame.onHead(side * (HEAD_RX + 9.5), -1.5 - 5 * n + pose.nod * 6 + side * droop * 8);
-      drawLine(canvas, ...from, ...to, COAT.whisker, outside);
+      if (from[1] <= floor) continue;
+      const f = to[1] < floor ? (from[1] - floor) / (from[1] - to[1]) : 1; // whiskers end at the floor
+      drawLine(canvas, ...from, lerp(from[0], to[0], f), lerp(from[1], to[1], f), COAT.whisker, outside);
     }
   }
 }

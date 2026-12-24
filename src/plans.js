@@ -27,9 +27,10 @@ export const PREY = Object.freeze(['yarn', 'mouse', 'laser', 'feather', 'butterf
 /** Steps to the surface a thing stands on, near it. */
 const reach = (state, tools, prop, pace) => routeTo(state, tools, prop.on ?? FLOOR, prop.x, pace);
 export const walkTo = (state, tools, x, pace = 'walk', more = {}) => [...routeTo(state, tools, FLOOR, x), go(x, pace, more)];
+const CIRCLE_ROUND = Object.freeze({ do: 'circle', secs: 1.86 });
 /** Walks in a small circle, treads the place soft and sleeps in one of her ways. */
 const settle = (state, { dice }, secs, wide) => [
-  { do: 'spin', slow: true, secs: 1.86, from: state.cat.facing }, stay('knead', dice.between(2.5, 6)), stay('sleep', secs, { nap: wide ? Math.floor(dice.between(0, NAP_COUNT)) : dice.pick(CURLED) }),
+  CIRCLE_ROUND, stay('knead', dice.between(2.5, 6)), stay('sleep', secs, { nap: wide ? Math.floor(dice.between(0, NAP_COUNT)) : dice.pick(CURLED) }),
 ];
 const CURLED = [0, 2], LONG_BED = 60; // ways to sleep in which she is small, and dots a place is long on which she stretches out
 const isLong = (s, size) => !s || s.x1 - s.x0 >= LONG_BED * size;
@@ -111,7 +112,7 @@ export function cosyPlan(state, bed, tools, secs) {
   const { dice } = tools, onto = ontoBed(state, bed, tools);
   if (!onto || isDrowsy(state, tools)) return bedPlan(state, bed, tools, secs);
   const rest = dice.pick(isLong(onto.top, sizeOf(state)) ? AT_EASE : AT_EASE.slice(0, COMPACT));
-  return [...onto.way, { do: 'spin', slow: true, secs: 1.86, from: state.cat.facing }, ...rest(dice), ...(dice.chance(0.4) ? [stay('bow', 2.9)] : [])];
+  return [...onto.way, CIRCLE_ROUND, ...rest(dice), ...(dice.chance(0.4) ? [stay('bow', 2.9)] : [])];
 }
 
 const nextTo = (state, x, on) => ({ ...state, cat: { ...state.cat, x, on } });

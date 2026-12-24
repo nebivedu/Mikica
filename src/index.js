@@ -8,13 +8,13 @@ import { FLOOR, readWorld } from './world.js';
 import { IN_AIR } from './catalog.js';
 import { onWindow } from './joints.js';
 
-const VOICE = /^(meow|chirp|mrrp)/, VOICE_LOUD = 0.75, PURR_LOUD = 0.4;
+const VOICE = /^(meow|chirp|mrrp)/, VOICE_LOUD = 0.75, PURR_LOUD = 0.4, WHILE_TYPING = 0.4;
 const VARIANTS = { munch: 3, crunch: 3, lap: 3, claw: 2, chirp: 2, mrrp: 2 }; // recorded several times, so that it never sounds like a loop
 
-/** How loud she may be now: her voice and all other sounds have settings of their own. */
-function loudness({ settings }) {
-  const voice = settings.mute || settings.voice === 'off' ? 0 : VOICE_LOUD, other = settings.mute ? 0 : LOUDNESS[settings.fx];
-  return { of: (name) => (VOICE.test(name) ? voice : other), purr: other * PURR_LOUD };
+/** How loud she may be now: her voice and all other sounds have settings of their own, and while somebody types she is quieter. */
+function loudness({ settings, cursor }, { away }) {
+  const voice = settings.mute || settings.voice === 'off' ? 0 : VOICE_LOUD, other = settings.mute ? 0 : LOUDNESS[settings.fx], quiet = away < 4 && cursor.still > 6 ? WHILE_TYPING : 1;
+  return { of: (name) => (VOICE.test(name) ? voice : other * quiet), purr: other * PURR_LOUD };
 }
 
 /** Notes somebody wrote, one per entry; empty lines and lines starting with # do not count. */
@@ -44,8 +44,9 @@ export function create(options = {}) {
       const time = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.5) : 0.033;
       const waiting = events;
       events = [];
-      state = step({ ...state, notes: notesNow() }, readWorld(rawWorld), waiting, time);
-      const loud = loudness(state), head = headAtPoint(state), sprites = scene.sprites(state);
+      const seen = readWorld(rawWorld);
+      state = step({ ...state, notes: notesNow() }, seen, waiting, time);
+      const loud = loudness(state, seen), head = headAtPoint(state), sprites = scene.sprites(state);
       return {
         sprites,
         sounds: state.sounds.filter(({ name }) => loud.of(name) > 0).map(({ name, volume }) => ({ name: variant(name), volume: volume * loud.of(name) })),

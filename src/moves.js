@@ -1,5 +1,6 @@
 import { clamp } from './raster.js';
 import { CYCLES } from './gaits.js';
+import { LYING } from './motions.js';
 import { HANG_DROP } from './poses.js';
 import { spring } from './springs.js';
 import { alongWith, FLOOR, surfaceUnder, wallBox } from './world.js';
@@ -12,7 +13,10 @@ const PACE = { sneak: 15, creep: 34, walk: 32, trot: 72, run: 150, crazy: 230 };
 const PUSH = { sneak: 60, creep: 90, walk: 90, trot: 220, run: 460, crazy: 950 }; // how quickly she gets faster and slower
 export const MARGIN = 16; // dots she keeps from the sides of the screen
 const GATHER_TIME = 0.15; // bends her knees before every jump
-const PULL_TIME = 0.8;
+const PULL_TIME = 0.8, OVER_TIME = 0.7;
+const RISE_TIME = 0.42;  // to get up from lying before she walks
+const SKID_FROM = 22;    // dots before the goal at which she stops running and slides
+const CIRCLING = 5;      // dots to each side when she treads her circle before lying down
 const BESIDE = 7;        // dots from the side of a window to the middle of a climbing cat
 
 const FAR = 100;         // dots from which she still jumps at the side of something
@@ -115,13 +119,13 @@ function catchIt(state, grab, tools) {
   }
   const ledge = surfaceUnder(surfaces, cat.aim, cat.x);
   if (!ledge || Math.abs(cat.y - ledge.y - HANG_DROP * size) > 14 * size) return withCat(state, { aim: null });
-  return holdEdge(state, ledge, cat.x);
+  return holdEdge(state, ledge, cat.x, 'hang');
 }
 
 /** From now on she belongs to the edge, but her body stays where it was and is pulled up by the springs. */
-function holdEdge(state, ledge, x) {
+function holdEdge(state, ledge, x, motion) {
   const held = withCat(countedFrom(state, x, ledge.y), { on: ledge.id, left: ledge.left, right: ledge.right, low: ledge.low === true, vx: 0, vy: 0, aim: null, wall: null, grab: null });
-  return play(setMotion(held, 'hang'), 'claw', 0.3);
+  return play(setMotion(held, motion), 'claw', 0.3);
 }
 
 function touchDown(state, surface, x, speed, { dice }) {
@@ -160,10 +164,11 @@ function stopAt(step, goal, cat, low, high, size) {
   return best ?? clamp(goal + (cat.x < goal ? -gap : gap), low, high);
 }
 
-function gaitOf(speed, pace, left) {
+const UNHURRIED = new Set(['walk', 'trot']), DOWN = new Set([...LYING, 'groomLeg']);
+function gaitOf(speed, pace, left, motion) {
   if (pace === 'sneak' || pace === 'creep') return 'sneak';
   const fast = pace === 'run' || pace === 'crazy';
-  if (fast && left < 13 && speed > 40) return 'skid';
+  if (fast && left < SKID_FROM && (speed > 40 || motion === 'skid')) return 'skid';
   return fast && speed > 88 ? 'run' : speed > 44 ? 'trot' : 'walk';
 }
 
@@ -191,9 +196,10 @@ export const MOVES = {
     const x = stopAt(step, goal, cat, surface.x0 + edge, surface.x1 - edge, size), left = Math.abs(x - cat.x);
     if (left <= 1) return [step.gap ? faceTo(halt(state), goal) : halt(state), true];
     const facing = x > cat.x ? 1 : -1;
+    if ((DOWN.has(cat.motion) && UNHURRIED.has(pace)) || (cat.motion === 'rise' && cat.motionT < RISE_TIME)) return [setMotion(halt(state), 'rise'), false];
     const ahead = 0.15 + 0.85 * clamp(state.turn * facing, 0, 1); // first she turns around, then she goes
     const speed = Math.min((cat.facing === facing ? cat.speed : 0) + PUSH[pace] * dt, PACE[pace] * ahead, Math.sqrt(2.6 * PUSH[pace] * (left / size)) + 4);
-    const move = Math.min(speed * size * dt, left), gait = gaitOf(speed, pace, left / size);
+    const move = Math.min(speed * size * dt, left), gait = gaitOf(speed, pace, left / size, cat.motion);
     const moved = withCat(state, { x: cat.x + facing * move, facing, speed, phase: cat.phase + move / size / (CYCLES[gait] ?? CYCLES.run) });
     return [setMotion(moved, gait), false];
   },
@@ -216,6 +222,7 @@ export const MOVES = {
 
   /** Hangs from the edge she has caught, then pulls herself over it. */
   pullUp(state, step) {
+    if (state.cat.motion === 'overTop') return [state, state.stepT >= OVER_TIME];
     if (!['hang', 'pullUp'].includes(state.cat.motion)) return [state, true]; // she missed it
     return [setMotion(state, state.stepT < step.hang ? 'hang' : 'pullUp'), state.stepT >= step.hang + PULL_TIME];
   },
@@ -252,15 +259,23 @@ export const MOVES = {
     const down = cat.wall.down - move;
     if (box.y + down > goal + 22 * size) return [setMotion(withCat(state, { wall: { ...cat.wall, down }, phase: cat.phase + move / size / CYCLES.walk }), 'climb'), false];
     const over = box.over ?? edge - step.side * MARGIN * size, ledge = surfaceUnder(tools.surfaces, box.to === undefined ? step.id : box.to, over);
-    if (ledge && cat.y > ledge.y - 12 * size) return [holdEdge(state, ledge, over), true];
+    if (ledge && cat.y > ledge.y - 12 * size) return [holdEdge(state, ledge, over, 'overTop'), true];
     return [setMotion(withCat(state, { wall: null, aim: null, facing: step.side, vx: step.side * 110 * size, vy: -190 * size }), 'leap'), true]; // nothing to stand on up there, so she pushes herself off
   },
 
   purr: (state, step) => [setMotion(state, step.motion), state.clock > state.petUntil],
 
-  /** Chasing her own tail; slowly it is how she picks the best spot to lie down. */
+  /** Chasing her own tail. */
   spin(state, step, tools) {
-    const facing = Math.floor(state.stepT / (step.slow ? 0.62 : 0.26)) % 2 ? step.from ?? 1 : -(step.from ?? 1);
-    return [setMotion(withCat(state, { facing, phase: state.cat.phase + tools.dt * (step.slow ? 1 : 1.7) }), step.slow ? 'walk' : 'trot'), state.stepT >= step.secs];
+    const facing = Math.floor(state.stepT / 0.26) % 2 ? 1 : -1;
+    return [setMotion(withCat(state, { facing, phase: state.cat.phase + tools.dt * 1.7 }), 'trot'), state.stepT >= step.secs];
+  },
+
+  /** A small circle around the spot on which she wants to lie, seen from the side: a little on, back, and on again to the middle. */
+  circle(state, step) {
+    const size = sizeOf(state), from = state.memo?.from ?? state.cat.facing, done = Math.min(1, state.stepT / step.secs), out = Math.sin(done * Math.PI * 2);
+    const move = (out - (state.memo?.out ?? 0)) * CIRCLING * from, facing = Math.cos(done * Math.PI * 2) < 0 ? -from : from;
+    const walked = withCat(state, { facing, x: state.cat.x + move * size, phase: state.cat.phase + Math.abs(move) / CYCLES.walk });
+    return [setMotion({ ...walked, memo: { from, out } }, 'walk'), state.stepT >= step.secs];
   },
 };

@@ -40,13 +40,16 @@ panel; events 'key code 53' > /dev/null; less 1 0 1; shut
 
 say "A window that reaches the menu bar"
 for name in TextEdit Calendar Finder Notes Calculator; do hide "$name"; done; hand place Safari 0 $((H * 3 / 100 + 5)) "$W" $((H - 110)); front Safari; box Safari; say "Safari is at $wx $wy"
-cat_at; hand drag "$cx" $((cy - 24)) $((W / 2)) $((wy - 6)) 1 0.5; sleep 3; snap 58-low; cat_at; say "put on it: $motion on $on at $cx $cy, Safari is $wid"
+for try in 1 2 3 4 5 6; do # she may be gone before the hand is there
+  cat_at; hand drag "$cx" $((cy - 24)) $((W / 2)) $((wy + 4)) 1 0.5; sleep 1.5; cat_at; say "put on it: $motion on $on at $cx $cy, Safari is $wid"; [ "$on" = "$wid" ] && break
+done; snap 58-low
 for n in 1 2 3 4 5; do sleep 8; cat_at; say "$motion on $on at $cx $cy"; snap "58-low-$n"; done
 say "A full screen film"
 tile 3 0 0; shut; sleep 1; things "before"
 hand window Safari full; sleep 6; snap 59-full; load "Behind a full screen film" 12; hand window Safari unfull; sleep 5; snap 59-back; cat_at; say "back: $motion on $on"; things "after"
 say "Hidden and back"
-panel; hand click $((px + 385)) $((py + 26)); sleep 1; snap 60-hidden; load "Hidden" 8; panel; snap 60-show; hand click $((px + 385)) $((py + 26)); sleep 1.5; snap 60-back; shut
+panel; hand click $((px + 385)) $((py + 26)); sleep 1; snap 60-hidden; load "Hidden" 8
+hand click "$ix" "$iy"; sleep 1; snap 60-show; hand click $((px + 385)) $((py + 26)); sleep 2; snap 60-back; shut; cat_at; say "after hiding: $motion on $on at $cx $cy" # hidden she writes nothing down, so the icon is clicked without asking
 say "What it costs"
 for name in TextEdit Calendar Finder Notes Calculator; do unhide "$name"; done; sleep 1
 tile 5 1 2; shut; load "Running the course" 20

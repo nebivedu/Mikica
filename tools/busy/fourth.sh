@@ -18,6 +18,7 @@ lim 30 open -a TextEdit "$RUNNER_TEMP/diary.txt"; sleep 12
 put Notes 40 90 420 240; put Finder 960 90 440 300; put Calculator 1180 500 230 300
 hand place TextEdit 480 330 640 300; front TextEdit; sleep 1; box TextEdit; say "The diary is $wid at $wx $wy, $ww x $wh"
 lim 20 open -n dist/Mikica.app --args --watch "$watch"; sleep 5.5; snap 70-welcome
+hand click 1120 47; sleep 0.5; hand click 1034 200; sleep 0.7; snap 70-welcome-clicked # on its words, then in its shadow: it stays
 read -r ix iy < <(now icon); hand click "$ix" "$iy"; is 1; shut
 
 say "Come here"
@@ -35,6 +36,7 @@ for n in 0 1 2 3 4 5 6; do page $n; sleep 0.6; snap "78-page-$n"; done
 page 0; sleep 1; film 78-slide 3; sleep 0.6; page 6; sleep 2.6; settle; frames 78-slide 24
 film 78-choose 4; sleep 0.6; hand click $((px + 148 + 270)) $((py + 106 + 39)); sleep 0.9; hand click $((px + 148 + 298)) $((py + 106 + 193)); sleep 2.6; settle; frames 78-choose 30; snap 78-chosen
 hand click $((px + 148 + 164)) $((py + 106 + 39)); hand click $((px + 148 + 298)) $((py + 106 + 193)); sleep 0.5; shut
+panel; for spot in "60 60" "74 425" "300 30" "250 98"; do set -- $spot; hand click $((px + $1)) $((py + $2)); sleep 0.5; [ "$(now panel | cut -d' ' -f3)" = 1 ] && say "A click on the glass at $spot keeps the panel open" || { say "WRONG: a click on the glass at $spot closes the panel"; panel; }; done
 panel; read -r ix iy < <(now icon); hand click "$ix" "$iy"; is 0 && say "A click on her picture in the menu bar closes the panel" || say "WRONG: a click on her picture in the menu bar does not close the panel"
 panel; hand click $((px - 14)) $((py + 300)); is 0 && say "A click right next to the panel closes it" || say "WRONG: a click right next to the panel does not close it"
 panel; hand click $((px + 60)) $((py + 440 + 60)); is 0 && say "A click below the panel closes it" || say "WRONG: a click below the panel does not close it"

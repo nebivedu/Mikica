@@ -101,8 +101,14 @@ case "front": print(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-
 case "move": glide(to: CGPoint(x: n(1), y: n(2)), secs: n(3, 0.4), as: .mouseMoved)
 case "click", "right":
     let (down, up, button): (CGEventType, CGEventType, CGMouseButton) = w(0) == "right" ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
-    glide(to: CGPoint(x: n(1), y: n(2)), secs: 0.35, as: .mouseMoved)
-    usleep(120_000)
+    for _ in 1...4 { // a busy test Mac sometimes drops a part of the way
+        glide(to: CGPoint(x: n(1), y: n(2)), secs: 0.35, as: .mouseMoved)
+        usleep(120_000)
+        let real = CGEvent(source: nil)?.location ?? .zero
+        if hypot(real.x - n(1), real.y - n(2)) < 3 { break }
+        FileHandle.standardError.write(Data("the mouse stopped at \(Int(real.x)) \(Int(real.y)) on its way to \(Int(n(1))) \(Int(n(2)))\n".utf8))
+        mouse = real
+    }
     post(down, at: mouse, button: button)
     usleep(90_000)
     post(up, at: mouse, button: button)

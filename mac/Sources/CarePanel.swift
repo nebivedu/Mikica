@@ -54,7 +54,7 @@ final class CarePanel: NSObject {
         let size = CarePanel.size
         let x = min(max(corner.x - size.width, screen.minX + 8), screen.maxX - size.width - 8)
         let y = min(max(corner.y - size.height, screen.minY + 8), screen.maxY - size.height - 6)
-        window.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
+        window.glass = NSRect(x: x, y: y, width: size.width, height: size.height)
         window.alphaValue = 1
         window.makeKeyAndOrderFront(nil)
         guard monitor == nil else { return }

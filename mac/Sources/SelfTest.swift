@@ -37,7 +37,7 @@ enum SelfTest {
         check("the menu is there", engine.menu().count > 10)
         let wrong = panel(engine)
         wrong.forEach { print("     \($0)") }
-        check("the panel has a picture for everything, and all of it fits (Liquid Glass: \(Glass.isLiquid), see-through: \(!NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency))", wrong.isEmpty)
+        check("the panel has a picture for everything, and all of it fits (Liquid Glass: \(Glass.isLiquid), see-through: \(!NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency), moving: \(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))", wrong.isEmpty)
         check("she can be saved", engine.save()?.contains("needs") == true)
         check("the desktop can be read", Desktop().world(resting: true, away: nil)["windows"] is [[String: Any]])
         check("panel lets clicks through, then takes them", clicks())

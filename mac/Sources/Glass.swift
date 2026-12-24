@@ -58,19 +58,26 @@ enum Glass {
         return image
     }
 
-    /// A window that is nothing but a plate of glass.
+    /// A window that is nothing but a plate of glass. Around Liquid Glass it has room for the shadow, which would otherwise be cut off
+    /// in a straight line. Above there is only a little, so that the window never lies over the menu bar.
     static func window(_ content: NSView, corner: CGFloat) -> CareWindow {
-        let window = CareWindow(contentRect: content.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        let around = isLiquid ? NSEdgeInsets(top: 6, left: 32, bottom: 36, right: 32) : NSEdgeInsets()
+        let room = RoomView(frame: NSRect(x: 0, y: 0, width: content.frame.width + around.left + around.right, height: content.frame.height + around.top + around.bottom))
+        let window = CareWindow(contentRect: room.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.hasShadow = !isLiquid // the shadow of a window is square behind Liquid Glass, which has a rim of its own
+        window.around = around
+        window.hasShadow = !isLiquid // the shadow of a window is square behind Liquid Glass, which has one of its own
         window.level = .statusBar
         window.hidesOnDeactivate = false
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         window.appearance = NSAppearance(named: .aqua) // she is black and could not be seen on dark glass
         window.title = "Mikica"
-        window.contentView = plate(content, corner: corner)
+        let glass = plate(content, corner: corner)
+        glass.setFrameOrigin(NSPoint(x: around.left, y: around.bottom))
+        room.addSubview(glass)
+        window.contentView = room
         return window
     }
 
@@ -83,8 +90,20 @@ enum Glass {
 /// A window without a frame that may still be used with the keyboard.
 final class CareWindow: NSPanel {
     var onCancel: (() -> Void)?
+    var around = NSEdgeInsets()
+    /// Where its glass is on the screen, without the room around it.
+    var glass: NSRect {
+        get { NSRect(x: frame.minX + around.left, y: frame.minY + around.bottom, width: frame.width - around.left - around.right, height: frame.height - around.top - around.bottom) }
+        set { setFrame(NSRect(x: newValue.minX - around.left, y: newValue.minY - around.bottom, width: newValue.width + around.left + around.right, height: newValue.height + around.top + around.bottom), display: true) }
+    }
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { onCancel?() }
+}
+
+/// The empty room around the glass. A click there is a click next to the panel.
+final class RoomView: NSView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { (window as? CareWindow)?.onCancel?() }
 }
 
 /// A button that knows whether the cursor is on it.

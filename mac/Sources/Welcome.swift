@@ -42,8 +42,8 @@ final class Welcome: NSObject {
 
     /// Without taking the keyboard away from whatever she is doing.
     func open(corner: NSPoint, on screen: NSRect) {
-        let size = window.frame.size
-        window.setFrameOrigin(NSPoint(x: min(max(corner.x - size.width, screen.minX + 8), screen.maxX - size.width - 8), y: min(corner.y, screen.maxY - 6) - size.height))
+        let size = window.glass.size
+        window.glass = NSRect(origin: NSPoint(x: min(max(corner.x - size.width, screen.minX + 8), screen.maxX - size.width - 8), y: min(corner.y, screen.maxY - 6) - size.height), size: size)
         window.orderFrontRegardless()
     }
 

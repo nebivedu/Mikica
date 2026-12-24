@@ -11,8 +11,8 @@ const C = {
   u: pack(228, 140, 98), q: pack(198, 102, 64), Q: pack(152, 72, 46), e: pack(92, 158, 84), E: pack(56, 112, 58), c: pack(150, 220, 246), m: pack(221, 196, 208), v: pack(176, 130, 220), V: pack(126, 84, 176),
 };
 
-/** Colours of the small button that puts something away, the pink of her hearts. */
-const BUTTON = { o: pack(74, 26, 48), p: pack(226, 85, 124), l: pack(255, 179, 198), d: pack(185, 58, 96), w: pack(255, 246, 248) };
+/** What is missing in the hearts of the panel is as pale as its glass. */
+const PALE = { ...C, m: pack(226, 229, 232) };
 
 /** Turns rows of letters into a dot image {w, h, dots}; a point is transparent. */
 function art(text, colors = C) {
@@ -339,18 +339,6 @@ export const ART = Object.freeze({
     ......kQQQQQQQk........
     .......kkkkkkk.........`),
   parcel, books, cushion, tree, ...COURSE_ART,
-  minus: art(`
-    ...ooooo...
-    ..ooppppo..
-    .oplpppppo.
-    opllppppppo
-    opppppppppo
-    opwwwwwwwpo
-    opppppppppo
-    oppppppppdo
-    .oppppppdo.
-    ..opppddo..
-    ...ooooo...`, BUTTON),
   heartFull: art(`
     .kk.kk.
     kprkrrk
@@ -366,7 +354,7 @@ export const ART = Object.freeze({
     krrrmmk
     .krrmk.
     ..kRk..
-    ...k...`),
+    ...k...`, PALE),
   heartEmpty: art(`
     .kk.kk.
     kmmkmmk
@@ -374,7 +362,7 @@ export const ART = Object.freeze({
     kmmmmmk
     .kmmmk.
     ..kmk..
-    ...k...`),
+    ...k...`, PALE),
   ...Object.fromEntries(Array.from({ length: BOWL_FRAMES }, (_, n) => [`fishbowl${n}`, fishbowl(n)])),
   towelBack: towel(false),
   towelFront: towel(true),

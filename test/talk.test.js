@@ -145,11 +145,6 @@ test('there is nothing left to hear or to mute', () => {
   assert.deepEqual(Object.keys(createState({ world: desk() }).settings).sort(), ['drops', 'grab', 'lang', 'met', 'size', 'voice']);
 });
 
-test('the minus is a small picture in the dots of her hearts', () => {
-  const size = create({ world: desk(), seed: 4 }).picture('minus');
-  assert.deepEqual(size, { w: 11, h: 11 });
-});
-
 test('her bubble is never under the floor or on her, however she is carried or falls', () => {
   const wide = [box({ x: 200, y: 40, w: 1000, h: 600 })], up = { x: 700, y: 79, on: 'w', left: 200, right: 1200, low: true };
   const bottom = ({ bubble }) => bubble.box.y + bubbleArt(bubble.text, bubble.look).h * 1.5;

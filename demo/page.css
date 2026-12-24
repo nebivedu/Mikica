@@ -1,16 +1,16 @@
-:root { color-scheme: light; --ink: #2b2530; --soft: #5d5064; --towel: #a35a84; --paper: #fffaf5; --rose: #f3dce8; }
+:root { color-scheme: light; --ink: #1d1f22; --soft: #53575d; --paper: #fffaf5; --sea: #dfeae8; }
 * { box-sizing: border-box; min-width: 0; }
 html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 "Nunito", "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
-header { padding: clamp(24px, 4vw, 48px) max(5vw, 16px) clamp(20px, 3vw, 36px); background: linear-gradient(#f4c9b8, #f7dccb 70%, var(--rose)); }
+header { padding: clamp(24px, 4vw, 48px) max(5vw, 16px) clamp(20px, 3vw, 36px); background: linear-gradient(#f4c9b8, #f7dccb 70%, #f2e3d6); }
 header > *, main section > * { max-width: 1240px; margin-inline: auto; }
 h1 { margin-block: 0; font-size: clamp(32px, 5vw, 52px); line-height: 1.05; letter-spacing: -.01em; text-wrap: balance; }
 header p { margin-block: 10px 20px; font-size: 17px; text-wrap: pretty; }
-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 6px max(5vw, 16px); background: var(--towel); overflow-x: auto; scrollbar-width: none; }
+nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 6px max(5vw, 16px); background: var(--ink); overflow-x: auto; scrollbar-width: none; }
 nav a { flex: none; padding: 10px 14px; border-radius: 8px; color: #fff; font-weight: 600; text-decoration: none; }
 nav a:hover { background: rgba(255, 255, 255, .18); }
 section { padding: clamp(28px, 4vw, 52px) max(5vw, 16px); }
-section:nth-child(even) { background: var(--rose); }
+section:nth-child(even) { background: var(--sea); }
 h2 { margin-block: 0 16px; font-size: 28px; line-height: 1.1; }
 .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 28px 20px; }
 .clips .whole { grid-column: 1 / -1; }

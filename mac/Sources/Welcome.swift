@@ -10,18 +10,14 @@ final class Welcome: NSObject {
     init(_ welcome: Care.Welcome, picture: (String) -> CGImage?, answer: @escaping (Bool) -> Void) {
         self.answer = answer
         let high = 58 + CGFloat(welcome.lines.count) * 54 + 52
-        let page = TopView(frame: NSRect(x: 0, y: 0, width: Welcome.wide, height: high))
-        page.wantsLayer = true
-        page.layer?.backgroundColor = Paint.veil.cgColor
-        page.layer?.cornerRadius = CarePanel.corner
+        let page = Glass.sheet(NSSize(width: Welcome.wide, height: high), corner: CarePanel.corner)
         let title = NSTextField(labelWithString: welcome.title)
         title.font = .systemFont(ofSize: 16, weight: .semibold)
         title.textColor = Paint.ink
         title.frame = NSRect(x: 16, y: 18, width: Welcome.wide - 32, height: 22)
         page.addSubview(title)
         for (n, line) in welcome.lines.enumerated() {
-            let plate = PlateView(frame: NSRect(x: 18, y: 54 + CGFloat(n) * 54, width: 62, height: 48))
-            plate.corner = 13
+            let plate = PlateView(NSRect(x: 18, y: 54 + CGFloat(n) * 54, width: 62, height: 48), corner: 16)
             plate.picture = picture(line.art)
             let words = NSTextField(wrappingLabelWithString: line.text)
             words.font = .systemFont(ofSize: 13)

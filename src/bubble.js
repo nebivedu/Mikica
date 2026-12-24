@@ -1,11 +1,11 @@
 import { clamp, pack } from './raster.js';
 import { measureText, TEXT_HEIGHT, writeText } from './letters.js';
 
-const OUTLINE = pack(62, 38, 58), HEART_RED = pack(226, 74, 92);
+const OUTLINE = pack(42, 40, 44), HEART_RED = pack(226, 74, 92);
 /** round for talking, a cloud for what she does without thinking, spikes for shouting. before and above are the dots around her words. */
 const LOOKS = Object.freeze({
-  say: { fill: pack(255, 253, 249), shade: pack(233, 221, 230), ink: pack(62, 32, 54), before: 7, above: 5, below: 3 },
-  soft: { fill: pack(255, 240, 246), shade: pack(243, 214, 227), ink: pack(150, 74, 112), before: 8, above: 6, below: 4 },
+  say: { fill: pack(255, 253, 249), shade: pack(228, 227, 226), ink: pack(38, 36, 40), before: 7, above: 5, below: 3 },
+  soft: { fill: pack(255, 243, 241), shade: pack(247, 219, 216), ink: pack(188, 52, 72), before: 8, above: 6, below: 4 },
   shout: { fill: pack(255, 238, 158), shade: pack(247, 206, 106), ink: pack(186, 32, 60), before: 10, above: 9, below: 7 },
 });
 const SPIKE = 5, CORNER = 6, PUFF = 5; // dots

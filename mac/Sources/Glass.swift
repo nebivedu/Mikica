@@ -10,7 +10,6 @@ enum Glass {
         if #available(macOS 26, *) {
             let glass = NSGlassEffectView(frame: content.frame)
             glass.cornerRadius = corner
-            glass.tintColor = Paint.towelSoft.withAlphaComponent(0.35)
             glass.contentView = content
             return glass
         }
@@ -23,6 +22,19 @@ enum Glass {
         content.autoresizingMask = [.width, .height]
         frost.addSubview(content)
         return frost
+    }
+
+    /// What lies directly on the plate: a thin veil, so that words stay readable over any wallpaper, and light along its rim.
+    static func sheet(_ size: NSSize, corner: CGFloat) -> TopView {
+        let sheet = TopView(frame: NSRect(origin: .zero, size: size))
+        sheet.wantsLayer = true
+        sheet.layer?.backgroundColor = Paint.veil.cgColor
+        sheet.layer?.cornerRadius = corner
+        if !isLiquid { // which has a rim of its own
+            sheet.layer?.borderColor = NSColor(white: 1, alpha: 0.6).cgColor
+            sheet.layer?.borderWidth = 1
+        }
+        return sheet
     }
 
     /// Whether this Mac shows Liquid Glass.
@@ -90,6 +102,13 @@ class HoverButton: NSButton {
         super.viewDidMoveToWindow()
         if let window, window.isVisible { isUnder = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) }
     }
+    /// How small it gets while it is pressed.
+    var gives: CGFloat { 1 }
+    override func mouseDown(with event: NSEvent) {
+        if gives < 1 { Motion.press(self, to: gives) }
+        super.mouseDown(with: event) // until it is let go
+        if gives < 1 { Motion.press(self, to: 1) }
+    }
     override func mouseEntered(with event: NSEvent) { isUnder = true }
     override func mouseExited(with event: NSEvent) { isUnder = false }
     /// What the keyboard is on gets a ring in this shape.
@@ -103,6 +122,7 @@ final class GlassButton: HoverButton {
     static let height: CGFloat = 32 // with room for its shadow
     var symbol: String?
     var isMain = false
+    override var gives: CGFloat { 0.93 }
 
     private var words: NSAttributedString {
         NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: isMain ? NSColor.white : Paint.ink])
@@ -112,21 +132,8 @@ final class GlassButton: HoverButton {
     override var shape: NSBezierPath { let box = bounds.insetBy(dx: 2, dy: 2); return NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2) }
 
     override func draw(_ dirtyRect: NSRect) {
-        let light: CGFloat = isHighlighted ? 0.3 : isUnder ? 0.95 : 0.78
-        NSGraphicsContext.saveGraphicsState()
-        let shade = NSShadow()
-        shade.shadowColor = Paint.ink.withAlphaComponent(0.22)
-        shade.shadowBlurRadius = 2.5
-        shade.shadowOffset = NSSize(width: 0, height: -1)
-        shade.set()
-        (isMain ? Paint.towel : NSColor(white: 1, alpha: 0.5)).setFill()
-        shape.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        let sheen = isMain ? NSGradient(starting: Paint.rgb(192, 119, 161), ending: isHighlighted ? Paint.rgb(140, 74, 112) : Paint.towel)
-            : NSGradient(starting: NSColor(white: 1, alpha: light), ending: NSColor(white: 1, alpha: light * 0.5))
-        sheen?.draw(in: shape, angle: 90)
-        NSColor(white: 1, alpha: isMain ? 0.5 : 0.9).setStroke()
-        shape.stroke()
+        let isTouched = isUnder || isHighlighted
+        Shine.draw(bounds.insetBy(dx: 2, dy: 2), corner: bounds.height, look: isMain ? (isTouched ? Shine.darkTouched : Shine.dark) : (isTouched ? Shine.full : Shine.button), shade: 2.5)
         let size = words.size()
         var x = ((bounds.width - size.width - (symbol == nil ? 0 : 19)) / 2).rounded()
         if let symbol, let image = Glass.symbol(symbol, size: 12, color: isMain ? .white : Paint.ink) {
@@ -137,31 +144,17 @@ final class GlassButton: HoverButton {
     }
 }
 
-/// Takes one thing away. It sits on the corner of a picture and is drawn in the dots of her hearts.
+/// Takes one thing away. It sits on the corner of a picture, round and light with a dark line, like on an iPhone when its apps are put away.
 final class MinusButton: HoverButton {
     static let side: CGFloat = 32 // easier to hit than it looks
-    var picture: CGImage?
-    private static let drawn: CGFloat = 22
+    override var gives: CGFloat { 0.88 }
     override var shape: NSBezierPath { NSBezierPath(ovalIn: bounds.insetBy(dx: 5, dy: 5)) }
 
-    /// Comes up out of its middle, for somebody who does not mind movement.
-    func popUp() {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        wantsLayer = true
-        let middle = MinusButton.side / 2, small = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(middle, middle, 0), 0.4, 0.4, 1), -middle, -middle, 0)
-        let grow = CASpringAnimation(keyPath: "transform")
-        grow.fromValue = NSValue(caTransform3D: small)
-        grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        grow.damping = 14
-        grow.stiffness = 420
-        grow.duration = 0.35
-        layer?.add(grow, forKey: "popUp")
-    }
-
-    /// Lifts a little under the cursor and goes down when it is pressed.
+    /// Grows a little under the cursor.
     override func draw(_ dirtyRect: NSRect) {
-        guard let picture else { return }
-        let lift: CGFloat = isHighlighted ? 1 : isUnder ? -2 : 0, edge = (MinusButton.side - MinusButton.drawn) / 2
-        Tile.draw(picture, in: NSRect(x: edge, y: edge + lift, width: MinusButton.drawn, height: MinusButton.drawn))
+        let edge: CGFloat = isUnder || isHighlighted ? 4 : 5, box = bounds.insetBy(dx: edge, dy: edge)
+        Shine.draw(box, corner: box.height / 2, look: Shine.pebble, shade: 3)
+        Paint.ink.setFill()
+        NSBezierPath(roundedRect: NSRect(x: bounds.midX - 5, y: bounds.midY - 1, width: 10, height: 2), xRadius: 1, yRadius: 1).fill()
     }
 }

@@ -20,15 +20,15 @@ function drawWindow(context, { x, y, w, h, title }) {
   context.fillStyle = '#fffdf9'; context.beginPath(); context.roundRect(x, y, w, h, 7); context.fill();
   context.restore();
   context.fillStyle = '#eb5f5f'; context.beginPath(); context.arc(x + 13, y + 12, 4.5, 0, 7); context.fill();
-  context.fillStyle = '#2b2530'; context.font = '600 11px system-ui, sans-serif'; context.fillText(title, x + 25, y + 16);
-  context.fillStyle = 'rgba(43,37,48,.13)'; context.fillRect(x, y + 24, w, 1);
+  context.fillStyle = '#1d1f22'; context.font = '600 11px system-ui, sans-serif'; context.fillText(title, x + 25, y + 16);
+  context.fillStyle = 'rgba(29,31,34,.13)'; context.fillRect(x, y + 24, w, 1);
   for (let n = 0; n < Math.floor((h - 44) / 15); n++) context.fillRect(x + 14, y + 38 + n * 15, (w - 28) * [0.92, 0.78, 0.86, 0.5][n % 4], 5);
 }
 function drawHand(context, { x, y }, pressed) {
   context.save();
   context.translate(x, y); if (pressed) context.scale(0.86, 0.86);
   context.beginPath(); [[0, 0], [0, 17], [4, 13.4], [6.8, 19.6], [9.6, 18.4], [6.9, 12.3], [12.2, 12]].forEach(([p, q], n) => (n ? context.lineTo(p, q) : context.moveTo(p, q))); context.closePath();
-  context.fillStyle = pressed ? '#a35a84' : '#1d1a20'; context.strokeStyle = '#fff'; context.lineWidth = 1.6; context.lineJoin = 'round'; context.fill(); context.stroke();
+  context.fillStyle = pressed ? '#e24a5c' : '#1d1a20'; context.strokeStyle = '#fff'; context.lineWidth = 1.6; context.lineJoin = 'round'; context.fill(); context.stroke();
   context.restore();
 }
 
@@ -61,14 +61,14 @@ function drawPick(context, pictures, cat, { art, title }, share) {
   context.fillStyle = '#fffaf5'; context.beginPath(); context.roundRect(12, 12, wide, 40, 9); context.fill();
   context.imageSmoothingEnabled = by < 1;
   context.drawImage(pictures.get(art, size.w, size.h), 34 - (size.w * by) / 2, 32 - (size.h * by) / 2, size.w * by, size.h * by);
-  context.fillStyle = '#2b2530'; context.fillText(title, 60, 37);
+  context.fillStyle = '#1d1f22'; context.fillText(title, 60, 37);
   context.restore();
 }
 function drawNote(context, { text, x, y }, w) {
   context.font = '600 14px "Nunito", system-ui, sans-serif';
   const wide = context.measureText(text).width + 28, left = Math.max(8, Math.min(w - wide - 8, x - wide / 2)), top = Math.max(8, y - 44);
   context.fillStyle = '#fffaf5'; context.beginPath(); context.roundRect(left, top, wide, 36, 9); context.fill();
-  context.fillStyle = '#2b2530'; context.fillText(text, left + 14, top + 23);
+  context.fillStyle = '#1d1f22'; context.fillText(text, left + 14, top + 23);
 }
 
 function createClip(scene, canvas) {

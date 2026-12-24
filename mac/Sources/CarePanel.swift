@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// Mikica's panel, opened from the menu bar or with a right click on her.
 @MainActor
@@ -15,7 +16,7 @@ final class CarePanel: NSObject {
     }
 
     private let window: CareWindow
-    private let page = TopView(frame: NSRect(origin: .zero, size: CarePanel.size))
+    private let page = Glass.sheet(CarePanel.size, corner: CarePanel.corner)
     private let links: Links
     private var shown: Care?
     private var chosen = "feed"
@@ -24,6 +25,8 @@ final class CarePanel: NSObject {
     private var pictures: [String: CGImage] = [:]
     private var checkedAt = 0.0
     private var out = Set<String>() // where there was already a minus, it need not pop up again
+    private var glides: [String: Motion.Glide] = [:] // what slides, by its name
+    private var isNew = false // a page that was just opened comes in piece by piece
 
     static let size = NSSize(width: 488, height: 440)
     static let corner: CGFloat = 26
@@ -38,9 +41,6 @@ final class CarePanel: NSObject {
 
     init(_ links: Links) {
         self.links = links
-        page.wantsLayer = true
-        page.layer?.backgroundColor = Paint.veil.cgColor
-        page.layer?.cornerRadius = CarePanel.corner
         window = Glass.window(page, corner: CarePanel.corner)
         super.init()
         window.onCancel = { [weak self] in self?.close() }
@@ -49,6 +49,7 @@ final class CarePanel: NSObject {
     /// corner is where its top right corner should be, in screen coordinates; it always stays on the screen.
     func open(corner: NSPoint, on screen: NSRect) {
         shown = nil
+        glides = [:]
         refresh(now: true)
         let size = CarePanel.size
         let x = min(max(corner.x - size.width, screen.minX + 8), screen.maxX - size.width - 8)
@@ -105,6 +106,12 @@ final class CarePanel: NSObject {
         page.subviews.forEach { $0.removeFromSuperview() }
         page.addSubview(head(care))
         let groups = care.tabs.map { ($0.id, $0.title) } + [("settings", care.settings)]
+        let names = groups.indices.map { NSRect(x: 12, y: CarePanel.body.minY + CGFloat($0) * 39, width: 124, height: 36) }
+        if let open = groups.firstIndex(where: { $0.0 == chosen }) {
+            let lens = GlassView(names[open], corner: 18, look: Shine.lens)
+            page.addSubview(lens)
+            glide(lens, "page", .down, to: names[open].minY)
+        }
         for (n, group) in groups.enumerated() {
             let line = LineButton(title: group.1, target: self, action: #selector(turn(_:)))
             line.identifier = NSUserInterfaceItemIdentifier(group.0)
@@ -112,7 +119,7 @@ final class CarePanel: NSObject {
             line.symbol = CarePanel.symbols[group.0] ?? "pawprint.fill"
             line.setAccessibilityRole(.radioButton)
             line.setAccessibilityValue(line.chosen ? 1 : 0)
-            line.frame = NSRect(x: 12, y: CarePanel.body.minY + CGFloat(n) * 39, width: 124, height: 36)
+            line.frame = names[n]
             page.addSubview(line)
         }
         let reach = CarePanel.reach, full = CarePanel.body // the page is larger than its pictures, because nothing outside of it could be clicked
@@ -120,8 +127,18 @@ final class CarePanel: NSObject {
         body.setBoundsOrigin(NSPoint(x: -reach, y: -reach))
         if let group = care.tabs.first(where: { $0.id == chosen }) { fill(body, with: group, undo: care.undo) } else { fillSettings(body, care) }
         page.addSubview(body)
+        if isNew { for (n, piece) in body.subviews.enumerated() { Motion.arrive(piece, after: min(n, 9)) } }
+        isNew = false
         out = Set(care.tabs.flatMap { $0.items.compactMap { $0.away?.id } })
         if let focused, let same = find(focused, in: page) { window.makeFirstResponder(same) }
+    }
+
+    /// Lets a piece come from where it was when the panel was last drawn, or go on if it is still on its way.
+    private func glide(_ view: NSView, _ name: String, _ way: Motion.Way, to place: CGFloat) {
+        let last = glides[name], isSame = last?.to == place
+        let glide = isSame ? last : Motion.Glide(from: last?.to ?? place, to: place, began: CACurrentMediaTime())
+        glides[name] = glide
+        if let glide { Motion.slide(view, way, glide) }
     }
 
     private func find(_ id: NSUserInterfaceItemIdentifier, in view: NSView) -> NSView? {
@@ -151,7 +168,7 @@ final class CarePanel: NSObject {
 
     private func head(_ care: Care) -> NSView {
         let head = TopView(frame: NSRect(x: 0, y: 0, width: CarePanel.size.width, height: 104))
-        let face = PlateView(frame: NSRect(x: 12, y: 12, width: 96, height: 82))
+        let face = PlateView(NSRect(x: 12, y: 12, width: 96, height: 82), corner: 22)
         face.picture = image(care.face)
         head.addSubview(face)
         let hide = glass(care.hide, title: links.isHidden() ? care.hide.other : nil)
@@ -179,6 +196,9 @@ final class CarePanel: NSObject {
         return head
     }
 
+    /// Where one of nine pictures is on its page.
+    private static func place(_ n: Int) -> NSRect { NSRect(x: CGFloat(n % 3) * 112.5, y: CGFloat(n / 3) * 93, width: 103, height: 84) }
+
     /// Up to nine pictures, and a line below them.
     private func fill(_ view: NSView, with group: Care.Group, undo: Care.Choice?) {
         for (n, item) in group.items.enumerated() {
@@ -186,20 +206,20 @@ final class CarePanel: NSObject {
             tile.item = item
             tile.picture = image(item.art)
             tile.identifier = NSUserInterfaceItemIdentifier(item.id)
-            tile.frame = NSRect(x: CGFloat(n % 3) * 112.5, y: CGFloat(n / 3) * 93, width: 103, height: 84)
+            tile.frame = CarePanel.place(n).insetBy(dx: -GlassView.room, dy: -GlassView.room)
             tile.onPull = { [weak self] in self?.pull($0) }
             tile.onDrop = { [weak self] in self?.drop() }
             view.addSubview(tile)
         }
-        for (tile, item) in zip(view.subviews, group.items) { // above all tiles, because they reach over the corners
+        for (n, item) in group.items.enumerated() { // above all tiles, because they reach over the corners
             guard let away = item.away else { continue }
+            let corner = CarePanel.place(n).origin
             let less = MinusButton(title: away.title, target: self, action: #selector(pick(_:)))
             less.identifier = NSUserInterfaceItemIdentifier(away.id)
             less.toolTip = away.title
-            less.picture = image("minus")
-            less.frame = NSRect(x: tile.frame.minX - CarePanel.reach, y: tile.frame.minY - CarePanel.reach, width: MinusButton.side, height: MinusButton.side)
+            less.frame = NSRect(x: corner.x - CarePanel.reach, y: corner.y - CarePanel.reach, width: MinusButton.side, height: MinusButton.side)
             view.addSubview(less)
-            if !out.contains(away.id) { less.popUp() }
+            if !out.contains(away.id) { Motion.popUp(less) }
         }
         var right = CarePanel.body.width + 2
         if let clear = group.clear {
@@ -236,32 +256,33 @@ final class CarePanel: NSObject {
         return toast
     }
 
+    /// In groups on glass, like Apple's settings.
     private func fillSettings(_ view: NSView, _ care: Care) {
-        let wide = CarePanel.body.width
-        var y: CGFloat = 0
-        for row in care.rows {
-            let title = label(row.title, 12, Paint.soft)
-            title.frame = NSRect(x: 0, y: y, width: wide, height: 16)
-            let choice = ChoiceRow(row.items, name: row.title, wide: wide, target: self, action: #selector(pick(_:)))
-            choice.setFrameOrigin(NSPoint(x: 0, y: y + 17))
+        let wide = CarePanel.body.width, edge: CGFloat = 11
+        let high = CGFloat(care.rows.count) * 52 + 10, below = high + 8, switches = CGFloat(care.switches.count) * 29 + 8
+        view.addSubview(GlassView(NSRect(x: 0, y: 0, width: wide, height: high), corner: 20, look: Shine.group))
+        for (n, row) in care.rows.enumerated() {
+            let y = 9 + CGFloat(n) * 52, title = label(row.title, 12, Paint.soft)
+            title.frame = NSRect(x: edge, y: y, width: wide - 2 * edge, height: 16)
+            let choice = ChoiceRow(row.items, name: row.title, wide: wide - 2 * edge, target: self, action: #selector(pick(_:)))
+            choice.setFrameOrigin(NSPoint(x: edge, y: y + 17))
             [title, choice].forEach { view.addSubview($0) }
-            y += 48
+            if let thumb = choice.thumb { glide(thumb, row.items.first?.id ?? row.title, .across, to: thumb.frame.minX) }
         }
-        y += 2
-        for item in care.switches {
-            let title = label(item.title, 13, Paint.ink), lever = Lever(title: item.title, target: self, action: #selector(pick(_:)))
+        view.addSubview(GlassView(NSRect(x: 0, y: below, width: wide, height: switches), corner: 18, look: Shine.group))
+        for (n, item) in care.switches.enumerated() {
+            let y = below + 4 + CGFloat(n) * 29, title = label(item.title, 13, Paint.ink), lever = Lever(title: item.title, target: self, action: #selector(pick(_:)))
             lever.identifier = NSUserInterfaceItemIdentifier(item.id)
-            lever.isOn = links.isOn(item)
             lever.setAccessibilityRole(.checkBox)
             lever.setAccessibilitySubrole(.switch)
+            lever.isOn = links.isOn(item)
             lever.setAccessibilityValue(lever.isOn ? 1 : 0)
-            lever.setFrameSize(Lever.size)
-            title.frame = NSRect(x: 0, y: y + 4, width: wide - 50, height: 18)
-            lever.setFrameOrigin(NSPoint(x: wide - lever.frame.width, y: y + ((26 - lever.frame.height) / 2).rounded()))
+            title.frame = NSRect(x: edge, y: y + 6, width: wide - 2 * edge - 46, height: 18)
+            lever.frame = NSRect(origin: NSPoint(x: wide - edge - Lever.size.width, y: y + 4), size: Lever.size)
             [title, lever].forEach { view.addSubview($0) }
-            y += 28
+            glide(lever.knob, item.id, .across, to: lever.knob.frame.minX)
         }
-        flow(care.actions.map { $0.text.isEmpty ? glass($0) : toast($0) }, in: view, from: y + 6)
+        flow(care.actions.map { $0.text.isEmpty ? glass($0) : toast($0) }, in: view, from: below + switches + 7)
     }
 
     /// One after the other, and in a new line when there is no more room.
@@ -278,7 +299,9 @@ final class CarePanel: NSObject {
     // MARK: Choosing
 
     @objc private func turn(_ line: NSButton) {
-        chosen = line.identifier?.rawValue ?? chosen
+        let id = line.identifier?.rawValue ?? chosen
+        isNew = id != chosen
+        chosen = id
         if let shown { build(shown) }
     }
 
@@ -316,7 +339,7 @@ final class CarePanel: NSObject {
             let name = view.identifier?.rawValue ?? String(describing: type(of: view)), box = page.convert(view.bounds, from: view)
             if !page.bounds.contains(box) { wrong.append("\(name) reaches out of the panel") }
             if let tile = view as? Tile, tile.picture == nil { wrong.append("\(name) has no picture") }
-            if let less = view as? MinusButton, less.picture == nil || !canBeHit(less) { wrong.append("\(name) cannot be seen or clicked everywhere") }
+            if let less = view as? MinusButton, !canBeHit(less) { wrong.append("\(name) cannot be clicked everywhere") }
         }
         for view in all(in: page) {
             if let words = view as? NSTextField, isCut(words) { wrong.append("\(words.stringValue) is cut off on \(id)") }

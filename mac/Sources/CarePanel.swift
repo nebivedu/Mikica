@@ -71,10 +71,11 @@ final class CarePanel: NSObject {
         monitor = nil
     }
 
-    /// Draws again only what the script says has changed; asks at most twice a second.
+    /// Draws again only what the script says has changed; asks at most twice a second, and never while a button is held down, or the
+    /// thing that was pressed would be gone before it is let go.
     func refresh(now: Bool = false) {
         let time = ProcessInfo.processInfo.systemUptime
-        guard now || (isOpen && !pulling && time - checkedAt > 0.5) else { return }
+        guard now || (isOpen && !pulling && NSEvent.pressedMouseButtons == 0 && time - checkedAt > 0.5) else { return }
         checkedAt = time
         guard let care = links.care(), care != shown else { return }
         shown = care

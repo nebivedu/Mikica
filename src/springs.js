@@ -25,15 +25,21 @@ const GROUPS = {
   tailShape: { keys: ['tailLength', 'tailFloor'], speed: 14, damping: 1, reach: 1 },
   ears: { keys: ['ears', 'twitchL', 'twitchR', 'whiskers'], speed: 45, damping: 0.6, reach: 7 },
   eyes: { keys: ['lid', 'wink', 'gazeX', 'gazeY', 'mouth', 'tongue'], speed: 42, damping: 1, reach: 4 },
-  pupils: { keys: ['near', 'breath'], speed: 9, damping: 1, reach: 2 },
+  pupils: { keys: ['near'], speed: 9, damping: 1, reach: 2 },
+  breath: { keys: ['breath'], speed: 9, damping: 1, reach: 0.35 },
   parts: { keys: ['frontLegs', 'hindLegs', 'pawsUp', 'peekL', 'peekR', 'tailFront', 'joy', 'cross'], speed: 16, damping: 1, reach: 0 },
 };
 const GROUP_OF = new Map(Object.values(GROUPS).flatMap((group) => group.keys.map((key) => [key, group])));
 for (const key of POSE_KEYS) if (!GROUP_OF.has(key)) throw new Error(`${key} has no spring`);
 
-const QUICK = new Set(['walk', 'trot', 'run', 'sneak', 'leap', 'snatch', 'drop', 'land', 'gather', 'skid', 'kick', 'swipe', 'bat', 'scratch', 'shake', 'claw', 'hang', 'pullUp', 'chatter']);
+const QUICK = new Set(['walk', 'trot', 'run', 'sneak', 'leap', 'snatch', 'drop', 'land', 'gather', 'skid', 'kick', 'swipe', 'bat', 'scratch', 'shake', 'claw', 'pullUp', 'chatter']);
 const LAZY = new Set(['loaf', 'perch', 'flop', 'sleep', 'belly', 'sploot', 'roll', 'bow', 'stretch', 'purrLoaf', 'purrFlop', 'purrSleep']);
-const hurry = (motion, t) => (QUICK.has(motion) ? 1.5 : LAZY.has(motion) && t < 1.2 ? 0.5 : 1);
+const GENTLY = { yawn: [0.36, 1.2], rise: [0.6, 1.2], overTop: [0.55, 1.2], scratch: [0.8, 0.25], shake: [1, 0.15] }; // how fast at first, and for how long: waking, getting up, over the corner of a window
+function hurry(motion, t) {
+  const [rate, until] = GENTLY[motion] ?? [];
+  if (t < until) return rate;
+  return QUICK.has(motion) ? 1.5 : LAZY.has(motion) && t < 1.2 ? 0.5 : 1;
+}
 
 export const STILL = Object.freeze(Object.fromEntries(POSE_KEYS.map((key) => [key, 0])));
 

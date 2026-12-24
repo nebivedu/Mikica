@@ -29,7 +29,7 @@ export const TOPS = Object.freeze({
   fishbowl: [],
 });
 /** Things that stay until somebody takes them away, also after a restart. */
-export const lasts = (kind) => kind === 'towel' || Object.hasOwn(TOPS, kind);
+export const lasts = (kind) => kind === 'towel' || kind === 'box' || Object.hasOwn(TOPS, kind);
 /** Pieces that hang on windows and on each other: how wide and high they are, and how high the edge is that lines up; 0 for what she climbs. */
 export const PIECES = Object.freeze({
   scratcher: { w: 12, h: 84, level: 0 },

@@ -1,12 +1,20 @@
 import { clothEnd, HAMMOCK_W, HOLE, HOLE_X, HOLE_Y, HOUSE_H, HOUSE_W, TUNNEL_H, TUNNEL_W } from './course.js';
 import { ownerOf } from './things.js';
-import { propOf } from './state.js';
+import { propOf, sizeOf } from './state.js';
 
 /** What of her cannot be seen while she is in something, so that no ear, paw or whisker comes through a wall. */
 const DOOR_OPENS = 52; // dots the round door seems wider while she slips through it
 const SLIP_TIME = 0.24;
-const BOXED = new Set(['box', 'purrBox', 'duck']);
-const GETTING_IN = new Set(['hang', 'pullUp', 'climb', 'leap', 'drop']);
+const BOXED = new Set(['box', 'purrBox', 'duck']), HOPPING = new Set(['gather', 'leap', 'land']);
+const OVER_BOX = 12; // dots from its middle within which she jumps in or out of it
+const GETTING_IN = new Set(['hang', 'pullUp', 'overTop', 'climb', 'leap', 'drop']);
+
+/** The box she sits in, or jumps into or out of. */
+export function boxAround(state) {
+  const { cat, props } = state, sits = BOXED.has(cat.motion), size = sizeOf(state);
+  if (!sits && !HOPPING.has(cat.motion)) return undefined;
+  return props.find((prop) => prop.kind === 'box' && Math.abs(prop.x - cat.x) < (sits ? 27 : OVER_BOX) * size && (cat.on === null ? cat.y <= prop.y + 1 : prop.on === cat.on));
+}
 
 /** Each says for a dot at u, v of the picture of the thing, or beside it, whether it hides her there. */
 const HIDES = {
@@ -22,7 +30,8 @@ function around(state) {
   const { cat, props } = state;
   if (cat.slip) return propOf(state, cat.slip.id);
   if (cat.inside) return propOf(state, cat.inside);
-  if (BOXED.has(cat.motion)) return props.find((prop) => prop.kind === 'box' && Math.abs(prop.x - cat.x) < 40 && prop.on === cat.on);
+  const box = boxAround(state);
+  if (box) return box;
   return cat.on && !GETTING_IN.has(cat.motion) ? props.find((prop) => prop.kind === 'hammock' && ownerOf(cat.on) === prop.id) : undefined;
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { addProp, begin, createState, propOf, withCat, writeSaved } from '../src/state.js';
 import { stay } from '../src/plans.js';
 import { createScene } from '../src/scene.js';
-import { box, choose, desk, drag, FLOOR_Y, handAt, live, placed, put } from './help.mjs';
+import { box, choose, desk, FLOOR_Y, handAt, live, placed, put } from './help.mjs';
 
 const SIZE = 1.5;
 const topOf = (prop, size = SIZE) => prop.y - (prop.high ?? 84) * size;

@@ -30,7 +30,7 @@ function walk(t, { phase }) {
   return {
     ...STAND, hipY: STAND.hipY + 0.8 * hips, chestY: STAND.chestY + 0.6 * chest, headY: STAND.headY - 0.5 * chest, headX: STAND.headX + 0.5 * chest,
     arch: 0.4 * hips, nhX: -12.5 + nh[0], nhY: nh[1], fhX: -8.5 + fh[0], fhY: fh[1], nfX: 9 + nf[0], nfY: nf[1], ffX: 13 + ff[0], ffY: ff[1],
-    tail: 1.15 + 0.08 * Math.sin(phase * CIRCLE), tailCurl: -0.9, tailWave: 0.55 * Math.sin(phase * CIRCLE), yaw: 0.5,
+    tail: 1.15 + 0.08 * Math.sin(phase * CIRCLE), tailCurl: -0.9, tailWave: 0.25 * Math.sin(phase * CIRCLE), yaw: 0.5,
   };
 }
 
@@ -68,8 +68,9 @@ function sneak(t, { phase }) {
   };
 }
 
-/** Up long, at the top pulled in, down front paws first. The steeper the jump, the more upright she is. */
-function leap(t, { vx = 0, vy = 0, size = 1 }) {
+/** Up long, at the top pulled in, down front paws first. The steeper the jump, the more upright she is; towards an edge she stays long until her paws have it. */
+function leap(t, { vx = 0, vy = 0, size = 1, grab }) {
+  if (grab?.edge) return TALL;
   const up = clamp(-vy / size / 380, -1, 1), steep = smooth((Math.abs(vy) / (Math.abs(vx) + 1) - 1.6) / 3);
   return up > 0 ? blend(TUCK, blend(LEAP, TALL, steep), smooth(up * 1.6)) : blend(TUCK, REACH, smooth(-up * 1.8));
 }
@@ -87,7 +88,12 @@ function hang(t) {
   const kick = Math.sin(t * 15);
   return { ...HANG, hipX: HANG.hipX + 1.2 * Math.sin(t * 7), nhY: HANG.nhY + 5 * Math.max(0, kick), fhY: HANG.fhY + 5 * Math.max(0, -kick), nhX: HANG.nhX + 2 * kick, fhX: HANG.fhX - 2 * kick, tailWave: Math.sin(t * 8) };
 }
-const pullUp = (t) => between(t, [[0, HANG], [0.3, HAUL], [0.52, { ...CROUCH, hipY: 10, near: 0.8 }], [0.8, STAND]]);
+const KNEELING = Object.freeze({ ...CROUCH, hipY: 10, near: 0.8 });
+const pullUp = (t, { low }) => between(t, [[0, HANG], [0.3, HAUL], [0.52, KNEELING], [0.8, low ? CROUCH : STAND]]);
+/** From the side of a window over its corner: chest first, then the hind legs follow. */
+const overTop = (t, { low }) => between(t, [[0, HAUL], [0.3, KNEELING], [0.7, low ? CROUCH : STAND]]);
+/** Gets up from lying: first her hips, then her chest. */
+const rise = (t) => between(t, [[0, { ...CROUCH, hipY: 14.5, chestY: 9, headX: 9, headY: 8, near: 0.5 }], [0.2, { ...CROUCH, hipY: 15.5, chestY: 10, headX: 9, headY: 9, near: 0.4 }], [0.4, STAND]]);
 
 /** Judges how high it is: head up, bobbing a little. */
 function lookUp(t) {
@@ -99,7 +105,7 @@ function lookUp(t) {
 const lookDown = (t) => ({ ...STAND, hipX: -10, chestX: 11, chestY: 11.5, headX: 12, headY: 3 + 0.5 * Math.sin(t * 8), nod: -0.2, gazeY: -1, near: 0.95, nfX: 13, ffX: 18, tail: 1, tailCurl: 0.3, tailWave: 0.6 * Math.sin(t * 5) });
 
 export const GAITS = Object.freeze({
-  walk, trot, run, sneak, leap, snatch, land, hang, pullUp, lookUp, lookDown,
+  walk, trot, run, sneak, leap, snatch, land, hang, pullUp, overTop, rise, lookUp, lookDown,
   gather: () => GATHER,
   skid: (t) => ({ ...SKID, tailWave: Math.sin(t * 12) }),
   arch: (t) => ({ ...ARCH, tailWave: 0.4 * Math.sin(t * 14), headX: 11 - smooth(t / 0.3) }),

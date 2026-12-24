@@ -74,7 +74,7 @@ export function createState({ seed = 1, saved, now, lang, world, notes = [] }) {
     pressed: false, meals: [], stuffedUntil: 0, strokedFor: 0,
     stroke: 0, petUntil: 0, petted: 0, taps: [], stolen: null, tugged: 0, crazyUntil: 0, rode: -9,
     cursor: { x: world.cursor.x, y: world.cursor.y, vx: 0, vy: 0, still: 0 },
-    wasAway: 0, nextMeow: 60, nextGift: 1500, recent: [],
+    wasAway: known.hoursAway * HOUR, nextMeow: 60, nextGift: 1500, recent: [],
   };
   return bringBack(born, known.things, world);
 }

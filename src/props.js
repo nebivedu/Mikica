@@ -8,7 +8,7 @@ import { FOOD } from './plans.js';
 import { byDepth, ownerOf, topsOf } from './things.js';
 
 const KEEP = 12; // dots from the end of a window that things on it keep when it gets smaller
-const IN_HAND = 60;
+const IN_HAND = 240;
 const LIFE = { butterfly: 80, shards: 6, note: 1800, rose: 1800, leaf: 900, cup: 60 };
 const DEFAULT_LIFE = 1200;
 const RADIUS = { yarn: 8 };

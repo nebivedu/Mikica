@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addProp, begin, createState, propOf, withCat, writeSaved } from '../src/state.js';
+import { begin, createState, propOf, writeSaved } from '../src/state.js';
 import { routeTo } from '../src/route.js';
 import { surfacesOf } from '../src/world.js';
 import { surfacesWith } from '../src/things.js';

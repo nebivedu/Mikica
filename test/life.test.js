@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { step, nextDelay } from '../src/game.js';
 import { readWorld } from '../src/world.js';
-import { createState, propOf } from '../src/state.js';
-import { EFFECTS, ACTS } from '../src/acts.js';
-import { MOVES } from '../src/moves.js';
+import { createState } from '../src/state.js';
 import { MOTIONS } from '../src/motions.js';
 import { POSE_KEYS } from '../src/poses.js';
 

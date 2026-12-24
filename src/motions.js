@@ -36,7 +36,7 @@ function groomLeg(t) {
   const lick = wave(t, 0.5);
   return {
     ...SIT, hipX: -6, hipY: 8.5, chestX: -2, chestY: 16.5, headX: 7, headY: 1.5 + lick, nod: -0.24, yaw: 0.5, roll: -0.2, lid: 0.7, gazeY: -0.8, tongue: lick < 0.1 ? 1 : 0,
-    fhX: 20, fhY: 27 + 0.6 * lick, pawsUp: 2, nhX: 6, nfX: 0, ffX: 6, tail: -0.35, tailCurl: 0.5,
+    fhX: 24, fhY: 21 + 0.6 * lick, pawsUp: 2, nhX: 6, nfX: 0, ffX: 6, tail: -0.35, tailCurl: 0.5,
   };
 }
 
@@ -197,7 +197,7 @@ export const NAP_COUNT = NAPS.length;
 function sleep(t, { nap = 0 } = {}) {
   const base = NAPS[nap] ?? CURL, breath = wave(t, 4.2), dream = now(t, 19, 1.6, 6) * wave(t, 0.16), limbs = nap === 1 || nap === 3 ? dream : 0;
   return {
-    ...base, breath: 1.3 * breath, headY: base.headY + 0.3 * breath, twitchL: 0.12 * dream, whiskers: 0.25 * dream,
+    ...base, breath: 2.6 * breath, headY: base.headY + 0.5 * breath, twitchL: 0.12 * dream, whiskers: 0.25 * dream,
     nfX: base.nfX + 1.2 * limbs, ffX: base.ffX - 1.2 * limbs, nhX: base.nhX + limbs,
   };
 }
@@ -236,8 +236,8 @@ export const MOTIONS = Object.freeze({
   tilt: (t) => ({ ...front(t), roll: 0.3 * smooth((t - 0.2) / 0.3) * (Math.floor(t / 2.2) % 2 ? -1 : 1), near: 0.9 }),
   listen: (t) => ({ ...SIT, twitchR: 0.26 * now(t, 2.6, 1.4), twitchL: -0.2 * now(t, 3.1, 1.2, 1), yaw: -0.25, near: 0.6 }),
   tailFlick: (t) => ({ ...SIT, tail: -0.35 + 0.35 * now(t, 1.1, 0.45), tailCurl: 0.7, tailWave: 1.7 * wave(t, 0.55), ears: 0.3, lid: 0.3 }),
-  loaf: (t) => ({ ...LOAF, breath: 0.6 * wave(t, 3.4), lid: 0.35 + 0.6 * now(t, 11, 3.5, 2) }),
-  sploot: (t) => ({ ...SPLOOT, tailWave: 0.7 * wave(t, 2.8), breath: 0.6 * wave(t, 3.2), lid: 0.35 + 0.5 * now(t, 9, 3) }),
+  loaf: (t) => ({ ...LOAF, breath: 1.2 * wave(t, 3.4), lid: 0.35 + 0.6 * now(t, 11, 3.5, 2) }),
+  sploot: (t) => ({ ...SPLOOT, tailWave: 0.7 * wave(t, 2.8), breath: 1.2 * wave(t, 3.2), lid: 0.35 + 0.5 * now(t, 9, 3) }),
   flop: (t) => ({ ...FLOP, tailWave: 0.8 * wave(t, 2.3) }),
   box: (t) => ({ ...IN_BOX, tailWave: 0.7 * wave(t, 2.8), roll: 0.06 * wave(t, 4) }),
   den: (t) => ({ ...DEN, breath: 0.6 * wave(t, 3.4), headX: DEN.headX + 2 * now(t, 9, 2.5, 2), lid: 0.2 + 0.7 * now(t, 13, 4, 6), ears: 0.2 * now(t, 5, 0.4) }),
@@ -251,6 +251,9 @@ export const MOTIONS = Object.freeze({
   sit, front, groom, groomChest, groomSide, groomLeg, scratch, knead, yawn, bow, stretch, meow, chatter, eat, drink, lick, lickLips, sniff, stalk, bat, swipe, claw, push,
   belly, bellyRub, roll, kick, rub, shake, dangle, sleep, sneeze, perch, nose, climb,
 });
+
+/** Motions in which she lies, so that she has to get up before she can go anywhere. */
+export const LYING = new Set(['sleep', 'loaf', 'perch', 'flop', 'sploot', 'belly', 'bellyRub', 'roll', 'purrSleep', 'purrLoaf', 'purrFlop']);
 
 /** Motions in which eyes and head are free to follow something interesting. */
 const WATCHFUL = new Set(['stand', 'greet', 'sit', 'front', 'beg', 'loaf', 'flop', 'sploot', 'box', 'duck', 'den', 'perch', 'walk', 'trot', 'sneak', 'stalk', 'bat', 'swipe', 'belly', 'dangle', 'push', 'purrFlop', 'tailFlick']);

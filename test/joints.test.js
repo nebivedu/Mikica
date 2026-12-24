@@ -79,8 +79,8 @@ test('a scratcher on the side of a window brings her up where she cannot jump', 
   const windows = [box({ y: 330, h: 440 })], world = desk({ windows }), now = put(placed(), 'scratcher', 285, 700, windows), mat = last(now);
   near(mat.x, 300 - 6 * SIZE);
   const seen = new Set();
-  const up = live(send(now, world, 'w', 500), 30, { world, until: (s) => s.cat.on === 'w' && s.cat.motion !== 'pullUp' && s.cat.motion !== 'hang', each: (s) => seen.add(s.cat.motion) });
-  assert.ok(seen.has('climb') && seen.has('pullUp'), [...seen].join());
+  const up = live(send(now, world, 'w', 500), 30, { world, until: (s) => s.cat.on === 'w' && !['pullUp', 'overTop', 'hang'].includes(s.cat.motion), each: (s) => seen.add(s.cat.motion) });
+  assert.ok(seen.has('climb') && seen.has('overTop'), [...seen].join());
   assert.equal(up.cat.y, 330);
 });
 

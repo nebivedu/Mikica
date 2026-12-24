@@ -25,10 +25,16 @@ cat_at; say "she is at $cx $cy"; tile 5 0 0; hand move 160 $((H - 190)) 0.6; tra
 say "She talks"
 tile 5 2 1; sleep 0.6; snap 72-meow; shut; sleep 2; cat_at; hand stroke "$cx" $((cy - 24)) 46 4 & sleep 2.6; snap 72-purr; settle
 tile 0 0 0; shut; for n in 1 2 3 4; do sleep 1.6; snap "72-fish-$n"; done
-page 6; hand click $((px + 148 + 246)) $((py + 106 + 17 + 96 + 13)); sleep 0.6; snap 73-settings; tile 5 2 1; sleep 0.6; snap 73-mijav; page 6; hand click $((px + 148 + 82)) $((py + 106 + 17 + 96 + 13)); sleep 0.5; shut
+page 6; hand click $((px + 148 + 240)) $((py + 106 + 143)); sleep 0.6; snap 73-settings; tile 5 2 1; sleep 0.6; snap 73-mijav; page 6; hand click $((px + 148 + 87)) $((py + 106 + 143)); sleep 0.5; shut
 say "The minus"
 tile 4 0 0; tile 4 0 0; tile 4 1 0; tile 2 1 0; tile 2 0 0; sleep 1; snap 74-place; page 4; snap 74-decor; hand move $(corner 0 0); sleep 0.5; snap 74-under
 things "before"; hand click $(corner 0 0); sleep 0.6; snap 74-less; things "one flower pot less"; hand click $(corner 0 0); hand click $(corner 1 0); sleep 0.6; things "no pot, no fish bowl"; shut
+
+say "Glass and springs"
+for n in 0 1 2 3 4 5 6; do page $n; sleep 0.6; snap "78-page-$n"; done
+page 0; sleep 1; film 78-slide 3; sleep 0.6; page 6; sleep 2.6; settle; frames 78-slide 24
+film 78-choose 4; sleep 0.6; hand click $((px + 148 + 270)) $((py + 106 + 39)); sleep 0.9; hand click $((px + 148 + 298)) $((py + 106 + 193)); sleep 2.6; settle; frames 78-choose 30; snap 78-chosen
+hand click $((px + 148 + 164)) $((py + 106 + 39)); hand click $((px + 148 + 298)) $((py + 106 + 193)); sleep 0.5; shut
 
 say "Minimized with a scratcher at it"
 front TextEdit; tile 3 0 0; shut; sleep 2; snap 75-before; things "before"

@@ -12,8 +12,9 @@ for effect in genie scale; do
   follow "$effect-restore" 4; sleep 1; hand window TextEdit restore; settle; snap "$effect-restored"
 done
 follow hide 3; sleep 1; hide TextEdit; settle; follow unhide 3; sleep 1; unhide TextEdit; settle
+front TextEdit; follow mission 5; sleep 1; open -a "Mission Control"; sleep 2; snap mission; events "key code 53" > /dev/null; settle
 front TextEdit; follow stage-on 7; sleep 1; defaults write com.apple.WindowManager GloballyEnabled -bool true; settle; snap stage-on; hand windows > "$out/stage-on-all.txt"
 for name in Notes TextEdit Finder; do follow "stage-$name" 4; sleep 1; front "$name"; settle; snap "stage-$name"; done
 follow stage-minimize 4; sleep 1; hand window Finder minimize; settle; snap stage-minimized
 front TextEdit; sleep 2; follow stage-off 6; sleep 1; defaults write com.apple.WindowManager GloballyEnabled -bool false; settle; snap stage-off
-tail -n +1 "$out"/{genie,scale,hide,unhide,stage}*.txt; [ -n "$screen" ] && kill "$screen" 2>/dev/null; exit 0
+tail -n +1 "$out"/{genie,scale,hide,unhide,mission,stage}*.txt; [ -n "$screen" ] && kill "$screen" 2>/dev/null; exit 0

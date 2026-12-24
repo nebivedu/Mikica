@@ -48,6 +48,7 @@ if [ "$scale" != 2 ] && [ -x "$RUNNER_TEMP/screen" ]; then
   read -r W H scale < <(hand size); lim 12 screencapture -x "$out/00-screen.png"; say "Now: $W x $H, $scale pixels per point, picture $(sips -g pixelWidth "$out/00-screen.png" 2>/dev/null | tail -1)"
   if [ "$W" != 1470 ] || [ ! -s "$out/00-screen.png" ]; then kill $screen; sleep 3; read -r W H scale < <(hand size); say "Back to the Mac's own screen: $W x $H"; fi
 fi
+defaults write com.apple.universalaccess reduceTransparency -bool false || true # test Macs show no glass by default
 defaults write -g NSQuitAlwaysKeepsWindows -bool false
 defaults write com.apple.dock tilesize -int 48; defaults write com.apple.dock show-recents -bool false; killall Dock; sleep 3
 picture=$(ls /System/Library/Desktop\ Pictures/*.heic /System/Library/Desktop\ Pictures/*/*.heic 2>/dev/null | head -1); ls /System/Library/Desktop\ Pictures | head -30 >> "$out/story.txt"

@@ -35,6 +35,9 @@ for n in 0 1 2 3 4 5 6; do page $n; sleep 0.6; snap "78-page-$n"; done
 page 0; sleep 1; film 78-slide 3; sleep 0.6; page 6; sleep 2.6; settle; frames 78-slide 24
 film 78-choose 4; sleep 0.6; hand click $((px + 148 + 270)) $((py + 106 + 39)); sleep 0.9; hand click $((px + 148 + 298)) $((py + 106 + 193)); sleep 2.6; settle; frames 78-choose 30; snap 78-chosen
 hand click $((px + 148 + 164)) $((py + 106 + 39)); hand click $((px + 148 + 298)) $((py + 106 + 193)); sleep 0.5; shut
+panel; read -r ix iy < <(now icon); hand click "$ix" "$iy"; is 0 && say "A click on her picture in the menu bar closes the panel" || say "WRONG: a click on her picture in the menu bar does not close the panel"
+panel; hand click $((px - 14)) $((py + 300)); is 0 && say "A click right next to the panel closes it" || say "WRONG: a click right next to the panel does not close it"
+panel; hand click $((px + 60)) $((py + 440 + 60)); is 0 && say "A click below the panel closes it" || say "WRONG: a click below the panel does not close it"
 
 say "Minimized with a scratcher at it"
 front TextEdit; tile 3 0 0; shut; sleep 2; snap 75-before; things "before"

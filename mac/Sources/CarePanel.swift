@@ -38,7 +38,7 @@ final class CarePanel: NSObject {
                                   "decor": "leaf.fill", "ask": "bubble.left.fill", "settings": "slider.horizontal.3"]
 
     var isOpen: Bool { window.isVisible }
-    var frame: NSRect { window.frame }
+    var frame: NSRect { window.glass }
 
     init(_ links: Links) {
         self.links = links

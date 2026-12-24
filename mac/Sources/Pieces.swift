@@ -5,7 +5,7 @@ enum Paint {
     static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor { NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1) }
     static let ink = rgb(29, 31, 34), soft = rgb(75, 79, 85), low = rgb(168, 50, 44), on = rgb(52, 199, 89)
     /// Lies on the glass, so that words stay readable over any wallpaper.
-    static let veil = NSColor(white: 1, alpha: 0.4)
+    static let veil = NSColor(white: 1, alpha: 0.55)
 }
 
 /// Counts from the top, like the script and like reading does.

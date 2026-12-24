@@ -4,28 +4,40 @@ import QuartzCore
 /// Movements with Apple's springs. Nothing moves for somebody who has asked their Mac for less movement.
 @MainActor
 enum Motion {
+    enum Way: String {
+        case across = "transform.translation.x", down = "transform.translation.y"
+        /// Across it is on a track that it must not leave; down it goes a little too far and comes back.
+        var damping: CGFloat { self == .across ? 34 : 25 }
+    }
+
     /// Where something was, where it goes and since when. The panel is often drawn again in the middle of it.
     struct Glide {
+        static let stiffness: CGFloat = 320
+        let way: Way
         let from: CGFloat
         let to: CGFloat
         let began: CFTimeInterval
+
+        /// Where it is on its way, for one that is sent somewhere else before it has arrived.
+        func place(at time: CFTimeInterval) -> CGFloat {
+            let t = CGFloat(max(0, time - began)), slow = way.damping / 2, wave = (Glide.stiffness - slow * slow).squareRoot()
+            return to + (from - to) * exp(-slow * t) * (cos(wave * t) + slow / wave * sin(wave * t))
+        }
     }
-    enum Way: String { case across = "transform.translation.x", down = "transform.translation.y" }
 
     private static var isWanted: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// Goes a little too far and comes back.
-    private static func spring(_ path: String) -> CASpringAnimation {
+    private static func spring(_ path: String, damping: CGFloat = 25) -> CASpringAnimation {
         let spring = CASpringAnimation(keyPath: path)
-        spring.stiffness = 320
-        spring.damping = 25
+        spring.stiffness = Glide.stiffness
+        spring.damping = damping
         spring.duration = spring.settlingDuration
         return spring
     }
 
     /// Lets a view that is already where it belongs come from where it was.
-    static func slide(_ view: NSView, _ way: Way, _ glide: Glide) {
-        let slide = spring(way.rawValue)
+    static func slide(_ view: NSView, _ glide: Glide) {
+        let slide = spring(glide.way.rawValue, damping: glide.way.damping)
         guard isWanted, glide.from != glide.to, CACurrentMediaTime() - glide.began < slide.duration else { return }
         slide.fromValue = glide.from - glide.to
         slide.toValue = 0

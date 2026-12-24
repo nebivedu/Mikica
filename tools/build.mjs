@@ -36,16 +36,16 @@ function pageOf(folder, scripts, script) {
   return read('template.html').replace('/*STYLE*/', () => read('page.css')).replace('/*MIKICA*/', () => script).replace('/*PAGE*/', () => page);
 }
 
-function main() {
-  const dist = path.join(root, 'dist');
+/** Writes everything into a folder, which need not be there yet, and says how large it became. */
+export function build(dist) {
   const script = bundle(path.join(root, 'src', 'index.js'));
-  fs.writeFileSync(path.join(dist, 'mikica.js'), script);
   fs.mkdirSync(path.join(dist, 'Mikica.iconset'), { recursive: true });
+  fs.writeFileSync(path.join(dist, 'mikica.js'), script);
   for (const [name, png] of Object.entries(buildIcons())) fs.writeFileSync(path.join(dist, 'Mikica.iconset', name), png);
   const html = pageOf('preview', ['panel.js', 'page.js'], script);
   fs.writeFileSync(path.join(dist, 'Mikica preview.html'), html);
   fs.writeFileSync(path.join(dist, 'Mikica clips.html'), pageOf('demo', ['scenes.js', 'stage.js', 'page.js'], script));
-  process.stdout.write(`mikica.js ${(script.length / 1024).toFixed(0)} KB, preview ${(html.length / 1024).toFixed(0)} KB\n`);
+  return `mikica.js ${(script.length / 1024).toFixed(0)} KB, preview ${(html.length / 1024).toFixed(0)} KB`;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.stdout.write(`${build(path.join(root, 'dist'))}\n`);

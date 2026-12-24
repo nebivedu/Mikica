@@ -4,7 +4,7 @@ import AppKit
 final class ChoiceRow: TopView {
     static let height: CGFloat = 26
 
-    init(_ items: [Care.Choice], name: String, wide: CGFloat, target: AnyObject, action: Selector) {
+    init(_ items: [Care.Item], name: String, wide: CGFloat, target: AnyObject, action: Selector) {
         super.init(frame: NSRect(x: 0, y: 0, width: wide, height: ChoiceRow.height))
         setAccessibilityElement(true)
         setAccessibilityRole(.radioGroup)

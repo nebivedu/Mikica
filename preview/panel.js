@@ -32,7 +32,7 @@ function button(className, text, key, act) {
 
 /** The panel of the preview: how she is, a page of pictures for every group, and the settings. */
 function createPanel({ cat, picture, isHidden, choose, take }) {
-  let box = null, page = 'feed', drawn = '', wanted = { x: 0, y: 0 }, out = new Set();
+  let box = null, page = 'feed', drawn = '', wanted = { x: 0, y: 0 }, out = new Set(), before = new Map(), later = [];
   const pick = (id, hand) => { choose(id); if (hand) close(); else setTimeout(refresh, 60); }; // with something in the hand, the panel would only be in the way
 
   /** Lets a tile be pulled out of the panel to put the thing somewhere. */
@@ -68,7 +68,7 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
     if (away) {
       const less = button(out.has(id) ? 'less' : 'less new', undefined, away.id, () => pick(away.id));
       less.title = away.title; less.setAttribute('aria-label', away.title);
-      less.append(picture('minus', 22, 22));
+      less.append(make('i'));
       slot.append(less);
     }
     return slot;
@@ -90,21 +90,32 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
     return foot;
   }
 
+  /** Shows something as it was when the panel was last drawn, and then lets it move to how it is now. */
+  function glide(key, now, show) {
+    show(before.get(key) ?? now);
+    if (before.has(key) && before.get(key) !== now) later.push(() => show(now));
+    before.set(key, now);
+  }
+
   function settingsPage(settings) {
-    const all = [], actions = make('div', 'actions');
+    const all = make('div', 'group'), others = make('div', 'group'), actions = make('div', 'actions');
     for (const { title, items } of settings.rows) {
-      const row = make('div', 'choice'), line = make('div');
+      const row = make('div', 'choice'), line = make('div'), thumb = make('i', 'thumb'), at = items.findIndex(({ checked }) => checked);
+      thumb.style.width = `calc((100% - 4px) / ${items.length})`;
+      glide(`row.${items[0].id}`, at, (n) => { thumb.style.transform = `translateX(${n * 100}%)`; });
+      line.append(thumb);
       for (const item of items) { const node = button('', item.title, item.id, () => pick(item.id)); node.setAttribute('aria-pressed', String(item.checked)); line.append(node); }
       row.append(make('label', '', title), line);
-      all.push(row);
+      all.append(row);
     }
     for (const { id, title, checked } of settings.switches.filter((item) => !item.id.startsWith('app.'))) {
       const row = button('row', title, id, () => pick(id));
-      row.setAttribute('role', 'switch'); row.setAttribute('aria-checked', String(checked)); row.append(make('u'));
-      all.push(row);
+      row.setAttribute('role', 'switch'); row.append(make('u'));
+      glide(id, checked, (on) => row.setAttribute('aria-checked', String(on)));
+      others.append(row);
     }
     actions.append(...settings.actions.filter((item) => !item.id.startsWith('app.')).map((item) => (item.text ? toastOf(item) : button('glass', item.title, item.id, () => pick(item.id)))));
-    return [...all, actions];
+    return [all, others, actions];
   }
 
   function headOf(data) {
@@ -140,7 +151,13 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
       body.append(tiles, footOf(now, data.undo));
     } else body.append(...settingsPage(data.settings));
     pages.append(tabs, body);
+    const lens = make('i', 'lens'), turned = before.has('page') && before.get('page') !== page;
+    glide('page', page, (id) => { lens.style.transform = `translateY(${39 * [...tabs.querySelectorAll('button')].findIndex((tab) => tab.dataset.key === `tab.${id}`)}px)`; });
+    tabs.prepend(lens);
+    if (turned) { body.classList.add('fresh'); [...body.querySelectorAll('.slot, .group, .actions, .foot')].forEach((node, n) => node.style.setProperty('--n', n)); }
     box.replaceChildren(headOf(data), pages);
+    box.getBoundingClientRect(); // so that everything starts where it was
+    later.splice(0).forEach((move) => move());
     out = new Set(data.tabs.flatMap(({ items }) => items.filter(({ count }) => count).map(({ id }) => id)));
   }
 
@@ -166,7 +183,7 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
   }
   addEventListener('resize', place);
 
-  function close() { box?.remove(); box = null; drawn = ''; document.getElementById('status').setAttribute('aria-expanded', 'false'); }
+  function close() { box?.remove(); box = null; drawn = ''; before = new Map(); document.getElementById('status').setAttribute('aria-expanded', 'false'); }
   function open(x, y) {
     close();
     box = make('section', 'panel');

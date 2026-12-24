@@ -104,6 +104,7 @@ final class App: NSObject, NSApplicationDelegate {
             }
             return schedule(1)
         }
+        let thought = ProcessInfo.processInfo.systemUptime - now
         last = now
         ticks += 1
         resting = moment.resting
@@ -116,13 +117,13 @@ final class App: NSObject, NSApplicationDelegate {
         care?.refresh()
         if Date().timeIntervalSince(savedAt) > 60 { save() }
         schedule(stage.isVisible ? moment.delay : max(1, moment.delay)) // behind a full screen app her time just passes slower
-        noteForTests(late: now - wanted, since: now, next: moment.delay)
+        noteForTests(late: now - wanted, since: now, thought: thought, next: moment.delay)
     }
 
-    private func noteForTests(late: Double, since: Double, next: Double) {
+    private func noteForTests(late: Double, since: Double, thought: Double, next: Double) {
         guard let watch, let engine else { return }
         let (x, y, motion, on, doing) = engine.whereabouts()
-        watch.note(late: late, spent: ProcessInfo.processInfo.systemUptime - since, next: next, cat: "\(x),\(y),\(motion),\(on),\(doing)", visible: stage.isVisible, holding: holding)
+        watch.note(late: late, spent: ProcessInfo.processInfo.systemUptime - since, thought: thought, next: next, cat: "\(x),\(y),\(motion),\(on),\(doing)", visible: stage.isVisible, holding: holding)
         let bar = status?.button?.window?.frame ?? .zero, panel = care?.frame ?? .zero, high = desktop.screen?.frame.maxY ?? 0
         watch.now("""
         cat \(x) \(y) \(motion) \(on) \(doing)

@@ -15,7 +15,7 @@ jobs:
       matrix:
         mac: [macos-15-intel, macos-26-intel, macos-15, macos-26]
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - name: Build
@@ -28,12 +28,9 @@ jobs:
           name: busy-${{ matrix.mac }}
           path: |
             shots
-            !shots/*.mov
-            !shots/*.jpg
+            !shots/films
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: films-${{ matrix.mac }}
-          path: |
-            shots/*.mov
-            shots/*.jpg
+          path: shots/films

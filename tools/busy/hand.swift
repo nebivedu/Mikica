@@ -67,17 +67,9 @@ case "can":
     print("screen \(screen?.frame.size ?? .zero), scale \(screen?.backingScaleFactor ?? 0), usable \(screen?.visibleFrame ?? .zero)")
     let modes = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
     print("modes " + Set(modes.map { "\($0.width)x\($0.height)@\($0.pixelWidth / max(1, $0.width))" }).sorted().joined(separator: " "))
-case "screen": // the wanted size, sharp if this Mac can do that
-    let modes = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
-    let best = modes.min { a, b in
-        func far(_ m: CGDisplayMode) -> Double { abs(Double(m.width) - n(1)) + abs(Double(m.height) - n(2)) - (m.pixelWidth > m.width ? 0.5 : 0) }
-        return far(a) < far(b)
-    }
-    guard let best else { fail("no modes") }
-    var change: CGDisplayConfigRef?
-    CGBeginDisplayConfiguration(&change)
-    CGConfigureDisplayWithDisplayMode(change, CGMainDisplayID(), best, nil)
-    print("screen \(best.width)x\(best.height), \(best.pixelWidth) pixels wide:", CGCompleteDisplayConfiguration(change, .forSession) == .success ? "ok" : "failed")
+case "size": // of the main screen, and its pixels per point
+    let screen = NSScreen.main
+    print(Int(screen?.frame.width ?? 0), Int(screen?.frame.height ?? 0), Int(screen?.backingScaleFactor ?? 1))
 case "wallpaper":
     do { try NSWorkspace.shared.setDesktopImageURL(URL(fileURLWithPath: w(1)), for: NSScreen.main!, options: [:]); print("wallpaper \(w(1))") } catch { fail("\(error)") }
 case "windows":
@@ -147,5 +139,5 @@ case "frames": // film, folder and start of the names, pictures per second
         made += 1
     }
     print("film of \(secs) s, \(made) pictures")
-default: fail("hand can|screen|wallpaper|windows|box|place|window|front|move|click|right|stroke|drag|frames")
+default: fail("hand can|size|wallpaper|windows|box|place|window|front|move|click|right|stroke|drag|frames")
 }

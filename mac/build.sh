@@ -21,7 +21,6 @@ rm dist/Mikica-arm64 dist/Mikica-x86_64
 
 cp mac/Info.plist "$app/Contents/Info.plist"
 cp dist/mikica.js notes.txt LICENSE "$app/Contents/Resources/"
-cp -R dist/sounds "$app/Contents/Resources/sounds"
 iconutil -c icns dist/Mikica.iconset -o "$app/Contents/Resources/Mikica.icns"
 
 # Allowed to compile her script, which makes every picture about four times cheaper.

@@ -36,11 +36,10 @@ test('petted in her house she purrs in there and stays', () => {
   live(petted, 40, { until: (s) => s.cat.inside === null && s.doing !== 'pet' });
 });
 
-test('who had silenced her stays undisturbed after the update', () => {
-  const settings = (voice) => createState({ world: desk(), now: 0, saved: JSON.stringify({ at: 0, settings: { voice } }) }).settings;
-  assert.equal(settings('off').fx, 'none');
-  assert.equal(settings('quiet').fx, 'soft');
-  assert.equal(settings('normal').fx, 'full');
+test('who had silenced her keeps it that way, and old sound settings do no harm', () => {
+  const settings = (saved) => createState({ world: desk(), now: 0, saved: JSON.stringify({ at: 0, settings: saved }) }).settings;
+  assert.equal(settings({ voice: 'off', fx: 'none', mute: true }).voice, 'off');
+  assert.equal(settings({ fx: 'soft', mute: true }).voice, 'normal');
 });
 
 test('a tap shorter than one picture still lets go of the churu', () => {

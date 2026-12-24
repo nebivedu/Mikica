@@ -8,7 +8,6 @@ const ICONS = {
   ask: 'M3 3h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-4 4v-4H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z',
   settings: 'M2 5h7M13 5h3M11 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM2 13h3M9 13h7M7 11a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
   hide: 'M2 9s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5ZM9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM3 16 15 2',
-  less: 'M5 9h8',
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path');
@@ -69,7 +68,7 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
     if (away) {
       const less = button(out.has(id) ? 'less' : 'less new', undefined, away.id, () => pick(away.id));
       less.title = away.title; less.setAttribute('aria-label', away.title);
-      less.append(icon('less'));
+      less.append(picture('minus', 22, 22));
       slot.append(less);
     }
     return slot;
@@ -118,11 +117,10 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
       row.append(...hearts.map((art) => picture(art, 14, 14)));
       one.append(make('dt', '', title), row); needs.append(one);
     }
-    const tools = make('div', 'tools'), hide = button(isHidden() ? 'glass main' : 'glass', undefined, data.hide.id, () => pick(data.hide.id)), mute = button('glass round', undefined, data.mute.id, () => pick(data.mute.id));
+    const tools = make('div', 'tools'), hide = button(isHidden() ? 'glass main' : 'glass', undefined, data.hide.id, () => pick(data.hide.id));
     if (!isHidden()) hide.append(icon('hide'));
     hide.append(isHidden() ? data.hide.other : data.hide.title);
-    mute.title = data.mute.title; mute.setAttribute('aria-label', data.mute.title); mute.append(picture(data.mute.art, 20, 14));
-    tools.append(hide, mute); text.append(name, needs); about.append(face, text, tools);
+    tools.append(hide); text.append(name, needs); about.append(face, text, tools);
     return about;
   }
 

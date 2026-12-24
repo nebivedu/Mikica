@@ -16,13 +16,13 @@ test('she pushes a cup off a window, it breaks and the pieces are swept away', (
   const base = createState({ seed: 5, world });
   const up = { ...base, nextGift: 1e9, nextMeow: 1e9, cat: { ...base.cat, x: 600, y: 420, on: 'w', left: 300, motion: 'sit' } };
   let state = begin(up, 'cup', cupPlan(up, { world, surfaces: surfacesOf(world, 1.5) }));
-  const [seen, sounds] = [new Set(), new Set()];
+  const [seen, said] = [new Set(), new Set()];
   for (let n = 0; n < 30 * 40; n++) {
     state = step(state, world, [], 1 / 30);
     state.props.forEach((prop) => seen.add(prop.kind));
-    state.sounds.forEach(({ name }) => sounds.add(name));
+    said.add(state.bubble?.topic);
   }
-  assert.ok(seen.has('cup') && seen.has('shards') && sounds.has('crash'));
+  assert.ok(seen.has('cup') && seen.has('shards') && said.has('oops'));
   assert.ok(!state.props.some((prop) => ['cup', 'shards'].includes(prop.kind)));
 });
 
@@ -69,8 +69,9 @@ test('own notes replace the built in ones, silence means silence, and saving sur
   cat.setNotes('broken');
   assert.deepEqual(cat.notes(), [...NOTES.en]);
   cat.choose('voice.off');
-  cat.choose('ask.speak');
-  for (let n = 0; n < 60; n++) assert.equal(cat.tick(raw(), 0.03).sounds.length, 0);
+  run(cat, 15);
+  cat.choose('feed.fish');
+  for (let n = 0; n < 600; n++) assert.ok(!cat.tick(raw(), 0.03).sprites.some(({ id }) => id === 'say'));
   const again = create({ world: raw(), seed: 2, saved: cat.save(100), now: 100, lang: 'sl' });
   assert.ok(again.menu().some((item) => item.items?.some(({ id, checked }) => id === 'voice.off' && checked)));
 });

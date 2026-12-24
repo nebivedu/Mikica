@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildIcons } from './icon.mjs';
-import { buildSounds } from './sounds.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IMPORT = /^import\s*\{[^}]*\}\s*from\s*'(\.\/[^']+)';\n/gm;
@@ -30,27 +29,23 @@ export function bundle(entry) {
   return `(function () {\n'use strict';\n${body}\nglobalThis.Mikica = { create };\n})();\n`;
 }
 
-/** One page that needs nothing else, with the engine, the sounds and the given scripts of a folder inside. */
-function pageOf(folder, scripts, script, sounds) {
+/** One page that needs nothing else, with the engine and the given scripts of a folder inside. */
+function pageOf(folder, scripts, script) {
   const read = (name) => fs.readFileSync(path.join(root, folder, name), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '');
-  const data = Object.fromEntries(Object.entries(sounds).map(([name, wav]) => [name, wav.toString('base64')]));
-  const page = `(function () {\n'use strict';\nconst SOUNDS = ${JSON.stringify(data)};\n${scripts.map(read).join('\n')}})();`;
+  const page = `(function () {\n'use strict';\n${scripts.map(read).join('\n')}})();`;
   return read('template.html').replace('/*STYLE*/', () => read('page.css')).replace('/*MIKICA*/', () => script).replace('/*PAGE*/', () => page);
 }
 
 function main() {
   const dist = path.join(root, 'dist');
-  fs.mkdirSync(path.join(dist, 'sounds'), { recursive: true });
   const script = bundle(path.join(root, 'src', 'index.js'));
   fs.writeFileSync(path.join(dist, 'mikica.js'), script);
-  const sounds = buildSounds();
-  for (const [name, wav] of Object.entries(sounds)) fs.writeFileSync(path.join(dist, 'sounds', `${name}.wav`), wav);
   fs.mkdirSync(path.join(dist, 'Mikica.iconset'), { recursive: true });
   for (const [name, png] of Object.entries(buildIcons())) fs.writeFileSync(path.join(dist, 'Mikica.iconset', name), png);
-  const html = pageOf('preview', ['panel.js', 'page.js'], script, sounds);
+  const html = pageOf('preview', ['panel.js', 'page.js'], script);
   fs.writeFileSync(path.join(dist, 'Mikica preview.html'), html);
-  fs.writeFileSync(path.join(dist, 'Mikica clips.html'), pageOf('demo', ['scenes.js', 'stage.js', 'page.js'], script, sounds));
-  process.stdout.write(`mikica.js ${(script.length / 1024).toFixed(0)} KB, preview ${(html.length / 1024).toFixed(0)} KB, ${Object.keys(sounds).length} sounds\n`);
+  fs.writeFileSync(path.join(dist, 'Mikica clips.html'), pageOf('demo', ['scenes.js', 'stage.js', 'page.js'], script));
+  process.stdout.write(`mikica.js ${(script.length / 1024).toFixed(0)} KB, preview ${(html.length / 1024).toFixed(0)} KB\n`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

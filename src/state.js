@@ -8,8 +8,7 @@ import { canHang, packTie, readHigh, readTie } from './ties.js';
 
 /** Points per dot. On a Retina screen every half point is one real pixel, so all of these stay sharp. */
 export const SIZES = Object.freeze({ small: 1, medium: 1.5, large: 2 });
-export const VOICES = Object.freeze({ off: null, quiet: [900, 2100], normal: [240, 600], chatty: [50, 150] }); // seconds between meows
-export const LOUDNESS = Object.freeze({ none: 0, soft: 0.4, full: 0.85 }); // of everything that is not her voice
+export const VOICES = Object.freeze({ off: null, quiet: [600, 1500], normal: [110, 300], chatty: [40, 110] }); // seconds between meows for no reason
 const FRESH = Object.freeze({ food: 0.75, energy: 0.8, fun: 0.6, love: 0.6 });
 export const HOUR = 3600;
 
@@ -40,8 +39,6 @@ export function readSaved(saved, now) {
       size: Object.hasOwn(SIZES, data.settings?.size) ? data.settings.size : 'medium',
       voice: Object.hasOwn(VOICES, data.settings?.voice) ? data.settings.voice : 'normal',
       lang: data.settings?.lang === 'sl' ? 'sl' : 'en',
-      fx: Object.hasOwn(LOUDNESS, data.settings?.fx) ? data.settings.fx : { off: 'none', quiet: 'soft' }[data.settings?.voice] ?? 'full', // once there was one setting for everything
-      mute: data.settings?.mute === true,
       grab: data.settings?.grab !== false,
       met: data.settings?.met === true, // somebody has read who she is
       drops: data.settings?.drops === true, // and knows how to put down what hangs on the cursor
@@ -70,8 +67,9 @@ export function createState({ seed = 1, saved, now, lang, world, notes = [] }) {
     },
     pose: STAND, flow: STILL, stir: 0, turn: -1, look: { x: 0, y: 0, near: 0 },
     plan: [], stepT: 0, memo: null, doing: 'arrive',
-    props: [], bits: [], card: null, grip: null, sounds: [], bin: null,
-    pressed: false, meals: [], stuffedUntil: 0, strokedFor: 0,
+    props: [], bits: [], card: null, grip: null, bin: null,
+    bubble: null, wish: null, said: {}, hush: {}, spokeAt: 0,
+    asked: null, sizes: {}, pressed: false, meals: [], stuffedUntil: 0, strokedFor: 0,
     stroke: 0, petUntil: 0, petted: 0, taps: [], stolen: null, tugged: 0, crazyUntil: 0, rode: -9,
     cursor: { x: world.cursor.x, y: world.cursor.y, vx: 0, vy: 0, still: 0 },
     wasAway: known.hoursAway * HOUR, nextMeow: 60, nextGift: 1500, recent: [],
@@ -124,7 +122,8 @@ export const begin = (before, doing, plan) => {
   const state = letsGo(before), { cat } = state, hangs = cat.wall || cat.grab;
   return { ...state, doing, plan, stepT: 0, memo: null, cat: hangs || cat.inside ? { ...cat, inside: null, ...(hangs ? { wall: null, grab: null, aim: null } : {}) } : cat };
 };
-export const play = (state, name, volume = 1) => ({ ...state, sounds: [...state.sounds, { name, volume }] });
+/** Something she wants to say about what just happened, see talk.js. Asked to speak, she always does. */
+export const say = (state, topic, asked = false) => (state.wish?.asked ? state : { ...state, wish: { topic, asked } });
 export const propOf = (state, id) => state.props.find((prop) => prop.id === id);
 export const setProp = (state, id, changes) => ({ ...state, props: state.props.map((prop) => (prop.id === id ? { ...prop, ...changes } : prop)) });
 export const dropProp = (state, id) => ({ ...state, props: state.props.filter((prop) => prop.id !== id) });
@@ -140,7 +139,7 @@ export function addProp(state, kind, x, y, extra = {}) {
   return { ...state, count: state.count + 1, props: [...state.props, prop] };
 }
 
-/** Little things that float or fly for a moment: hearts, zeds, crumbs. */
+/** Little things that float or fly for a moment: hearts, sparks, crumbs. */
 export function addBit(state, kind, x, y, { vx = 0, vy = -22, pull = 0, life = 1.4 } = {}) {
   const bit = { id: `bit-${state.count}`, kind, x, y, vx, vy, pull, life, t: 0 };
   return { ...state, count: state.count + 1, bits: [...state.bits, bit].slice(-24) };

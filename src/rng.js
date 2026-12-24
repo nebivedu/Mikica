@@ -1,3 +1,6 @@
+/** Always the same number from 0 to 1 for the same k, but without any pattern from one k to the next. */
+export const scatter = (k) => { const v = Math.sin(k * 127.1) * 43758.5453; return v - Math.floor(v); };
+
 /** Seeded dice (mulberry32): the same seed always gives the same day in Mikica's life, so tests can replay it. */
 export function createDice(seed) {
   let now = seed >>> 0;

@@ -21,8 +21,6 @@ struct Card: Equatable {
 
 struct Moment {
     let sprites: [Sprite]
-    let sounds: [(name: String, volume: Float)]
-    let purr: Float // how loud, 0 when she does not
     let card: Card?
     let resting: Bool // neither she nor her things depend on the windows
     let cursor: CGPoint? // where she holds the mouse cursor, if she has caught it
@@ -63,10 +61,6 @@ final class Engine {
         guard let raw = cat.invokeMethod("tick", withArguments: [world, seconds])?.toDictionary() else { return nil }
         let sprites = (raw["sprites"] as? [[String: Any]] ?? []).compactMap(Engine.sprite)
         guard !sprites.isEmpty else { return nil }
-        let sounds = (raw["sounds"] as? [[String: Any]] ?? []).compactMap { item -> (name: String, volume: Float)? in
-            guard let name = item["name"] as? String else { return nil }
-            return (name, Float(Engine.number(item["volume"]) ?? 0.5))
-        }
         var card: Card?
         if let item = raw["card"] as? [String: Any], let text = item["text"] as? String {
             card = Card(text: text, x: Engine.number(item["x"]) ?? 0, y: Engine.number(item["y"]) ?? 0)
@@ -75,7 +69,7 @@ final class Engine {
             guard let x = Engine.number(place["x"]), let y = Engine.number(place["y"]) else { return nil }
             return CGPoint(x: x, y: y)
         }
-        return Moment(sprites: sprites, sounds: sounds, purr: Float(Engine.number(raw["purr"]) ?? 0), card: card,
+        return Moment(sprites: sprites, card: card,
                       resting: raw["resting"] as? Bool ?? false, cursor: caught, delay: Double(Engine.number(raw["delay"]) ?? 0.1))
     }
 

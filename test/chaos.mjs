@@ -3,7 +3,7 @@ import { create } from '../src/index.js';
 import { createDice } from '../src/rng.js';
 
 const PICKS = ['feed.fish', 'feed.chicken', 'feed.shrimp', 'feed.kibble', 'feed.churu', 'feed.water', 'play.yarn', 'play.mouse', 'play.laser', 'play.feather', 'play.butterfly', 'play.box', 'place.towel', 'play.catnip', 'place.cushion', 'place.tree', 'place.post', 'place.tower', 'place.house', 'place.steps', 'climb.shelf', 'climb.bridge', 'climb.scratcher', 'climb.hammock', 'climb.shelf', 'place.tunnel', 'place.hoop', 'ask.course', 'decor.plant', 'decor.fishbowl', 'decor.books', 'decor.parcel', 'clear.decor', 'clear.all', 'clear.climb', 'undo', 'away.shelf', 'away.towel', 'away.house', 'away.scratcher', 'away.feather', 'met', 'grab',
-  'ask.come', 'ask.sit', 'ask.sleep', 'ask.belly', 'ask.zoomies', 'ask.speak', 'ask.gift', 'note', 'clear.feed', 'undo', 'size.small', 'size.medium', 'size.large', 'voice.off', 'fx.none', 'fx.full', 'mute', 'voice.chatty', 'lang.sl', 'lang.en'];
+  'ask.come', 'ask.sit', 'ask.sleep', 'ask.belly', 'ask.zoomies', 'ask.speak', 'ask.gift', 'note', 'clear.feed', 'undo', 'size.small', 'size.medium', 'size.large', 'voice.off', 'voice.chatty', 'lang.sl', 'lang.en'];
 
 /** Everything at once and at random: clicks, drags, menus, windows that come and go, screens that change, uneven time. */
 export function chaos(seed, moments) {
@@ -13,6 +13,7 @@ export function chaos(seed, moments) {
   for (let n = 0; n < moments; n++) {
     if (dice.chance(0.004)) world = { ...world, ...dice.pick([{ w: 1440, h: 900, floor: 830 }, { w: 1024, h: 640, floor: 640 }, { w: 2560, h: 1440, floor: 1370 }]) };
     if (dice.chance(0.01)) world = { ...world, windows: Array.from({ length: Math.floor(dice.between(0, 4)) }, (_, id) => ({ id, x: dice.between(-200, 1200), y: dice.between(0, 800), w: dice.between(50, 1400), h: dice.between(40, 700) })) };
+    if (dice.chance(0.004)) { const away = dice.between(0, 4); world = { ...world, windows: world.windows.map((box) => (Math.abs(box.id - away) < 0.7 ? { ...box, x: 14, y: dice.between(100, 800), w: 104, h: 90 } : box)) }; } // into the Dock, or aside in Stage Manager
     if (dice.chance(0.3)) {
       const { x, y } = cat.status();
       const aim = dice.chance(0.5) ? { x: x + dice.between(-40, 40), y: y - dice.between(0, 80) } : { x: dice.between(0, world.w), y: dice.between(0, world.h) };

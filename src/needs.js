@@ -9,6 +9,8 @@ const FLOORS = { food: 0.05, fun: 0.05, love: 0.3 }; // she may sulk, but nothin
 export const isNight = (hour) => hour >= 22.5 || hour < 7;
 export const NOBODY = 240; // seconds without the user after which she keeps quiet and rather sleeps
 export const DROWSY = 0.45;
+/** Somebody is writing: the keyboard is used, the mouse is not. */
+export const isTyping = ({ cursor }, { away }) => away < 4 && cursor.still > 6;
 /** Whether a soft place makes her fall asleep; otherwise she only rests there. */
 export const isDrowsy = ({ needs }, { world }) => needs.energy < DROWSY || isNight(world.hour) || world.away > NOBODY;
 

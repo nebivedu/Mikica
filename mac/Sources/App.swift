@@ -8,7 +8,6 @@ final class App: NSObject, NSApplicationDelegate {
     private let stage = Stage()
     private let touch = TouchPanel()
     private var engine: Engine?
-    private var sounds: Sounds?
     private var status: NSStatusItem?
     private var timer: DispatchSourceTimer?
     private var monitor: Any?
@@ -46,7 +45,6 @@ final class App: NSObject, NSApplicationDelegate {
         }
         self.engine = engine
         notesRead = store.changed(store.notes)
-        sounds = Sounds(own: store.sounds, report: { log.log($0) })
         prepareTouch()
         prepareStatus()
         prepareCare(engine)
@@ -111,8 +109,6 @@ final class App: NSObject, NSApplicationDelegate {
         hold(moment.cursor)
         sprites = moment.sprites
         stage.draw(moment.sprites, card: moment.card, image: engine.image)
-        moment.sounds.forEach { sounds?.play($0.name, volume: $0.volume) }
-        sounds?.set(purr: moment.purr)
         updateTouch()
         care?.refresh()
         if Date().timeIntervalSince(savedAt) > 60 { save() }
@@ -171,7 +167,6 @@ final class App: NSObject, NSApplicationDelegate {
         savedAt = Date()
         if let text = engine?.save() { store.write(state: text) }
         readNotesIfChanged()
-        sounds?.readOwnIfChanged()
     }
 
     private func readNotesIfChanged() {
@@ -353,7 +348,6 @@ final class App: NSObject, NSApplicationDelegate {
         case "app.quit": NSApp.terminate(nil)
         case "app.hide": set(hidden: !hidden)
         case "app.login": toggleLogin()
-        case "app.sounds": openSounds()
         case "app.notes": openNotes()
         case "app.panel": openCareFromStatus()
         case "app.close": care?.close()
@@ -373,7 +367,6 @@ final class App: NSObject, NSApplicationDelegate {
             care?.close()
             timer?.cancel()
             run(link: false)
-            sounds?.set(purr: 0)
             touch.cover(nil, on: .zero)
             stage.hide()
             save()
@@ -391,15 +384,6 @@ final class App: NSObject, NSApplicationDelegate {
         } catch {
             store.log("Open at login: \(error.localizedDescription)")
             SMAppService.openSystemSettingsLoginItems()
-        }
-    }
-
-    private func openSounds() {
-        do {
-            try FileManager.default.createDirectory(at: store.sounds, withIntermediateDirectories: true)
-            NSWorkspace.shared.open(store.sounds)
-        } catch {
-            store.log("Cannot open the sounds: \(error.localizedDescription)")
         }
     }
 
@@ -443,7 +427,6 @@ final class App: NSObject, NSApplicationDelegate {
         timer?.cancel()
         run(link: false)
         care?.close()
-        sounds?.set(purr: 0)
         save()
     }
 

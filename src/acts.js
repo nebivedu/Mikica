@@ -3,11 +3,12 @@ import { CYCLES } from './gaits.js';
 import { pushed } from './motions.js';
 import { faceTo, GRAVITY, launch, MARGIN, PAW } from './moves.js';
 import {
-  addBit, addProp, begin, bodyPoint, countedFrom, dropProp, letsGo, need, play, propOf, setMotion, setProp, sizeOf, VOICES, withCat,
+  addBit, addProp, begin, bodyPoint, countedFrom, dropProp, letsGo, need, propOf, say, setMotion, setProp, sizeOf, VOICES, withCat,
 } from './state.js';
-import { crazyPlan, FOOD, mouthAt, piecePlan, SNATCH, stay } from './plans.js';
+import { crazyPlan, followPlan, FOOD, mouthAt, piecePlan, SNATCH, stay } from './plans.js';
 import { ENOUGH_MEALS, HUNGRY } from './needs.js';
 
+const BORED = 0.3, LOVED = 0.8; // shares below and above which she says so
 const effectOf = (what, more) => ({ do: 'effect', what, ...more });
 /** Adds steps right after the current one. */
 const then = (state, ...steps) => ({ ...state, plan: [state.plan[0], ...steps, ...state.plan.slice(1)] });
@@ -34,20 +35,20 @@ export function hearts(state, dice, count = 3) {
 }
 
 const CATCH = {
-  yarn: (state, prey, { dice }) => then(play(setProp(state, prey.id, {
+  yarn: (state, prey, { dice }) => then(say(setProp(state, prey.id, {
     vx: state.cat.facing * dice.between(90, 210) * sizeOf(state), vy: -dice.between(60, 170) * sizeOf(state), on: null, interest: prey.interest * 0.86,
-  }), 'plop', 0.2), stay('swipe', 0.5)),
-  mouse: (state, prey, { dice }) => then(play(setProp(state, prey.id, {
+  }), 'caught'), stay('swipe', 0.5)),
+  mouse: (state, prey, { dice }) => then(say(setProp(state, prey.id, {
     heading: state.cat.facing * (dice.chance(0.6) ? 1 : -1), fuel: 14, interest: prey.interest * 0.85,
-  }), 'squeak', 0.5), stay('swipe', 0.6)),
-  laser: (state, prey) => then(setProp(state, prey.id, { interest: prey.interest * 0.93 }), stay('swipe', 0.8), { do: 'effect', what: 'bit', kind: 'puzzled' }),
+  }), 'caught'), stay('swipe', 0.6)),
+  laser: (state, prey) => then(setProp(state, prey.id, { interest: prey.interest * 0.93 }), stay('swipe', 0.8), effectOf('say', { topic: 'puzzled' })),
   feather: (state, prey, { dice }) => then(setProp(state, prey.id, prey.held ? { interest: prey.interest * 0.92, vy: prey.vy + 200 }
     : { interest: prey.interest * 0.8, on: null, vx: state.cat.facing * dice.between(20, 70) * sizeOf(state), vy: -dice.between(90, 170) * sizeOf(state) }), stay('bat', 1.5)),
   butterfly: (state, prey, { dice }) => {
     const calmer = setProp(state, prey.id, { interest: prey.interest * 0.85, wx: prey.x, wy: prey.y - 90 * sizeOf(state) });
     if (!dice.chance(0.4)) return then(calmer, stay('sit', 1.2));
     return then(setProp(calmer, prey.id, { nose: state.clock + 4.2 }), stay('nose', 3.6), stay('sneeze', 0.72),
-      { do: 'effect', what: 'say', sound: 'sneeze' }, stay('sneeze', 0.5));
+      effectOf('say', { topic: 'sneeze' }), stay('sneeze', 0.5));
   },
 };
 
@@ -58,10 +59,12 @@ export const EFFECTS = {
     return addBit(state, kind, at.x, at.y, { vy: -7, life: 1.5 });
   },
   known: (state) => ({ ...state, props: state.props.map((prop) => (prop.fresh ? { ...prop, fresh: false } : prop)) }), // nothing is new any more
-  say: (state, { sound }) => play(state, sound, 0.7),
-  meow: (state, _, { dice }) => {
-    const wait = VOICES[state.settings.voice] ?? [600, 900];
-    return { ...play(state, dice.pick(state.needs.food < HUNGRY ? ['meow2', 'meow4'] : ['meow1', 'meow3', 'meow5'])), nextMeow: state.clock + dice.between(...wait) };
+  say: (state, { topic }) => say(state, topic),
+  /** What she needs most, or just a meow. */
+  meow: (state, { asked = false }, { dice }) => {
+    const wait = VOICES[state.settings.voice] ?? [600, 900], { food, fun, love } = state.needs;
+    const topic = food < HUNGRY ? 'hungry' : asked ? 'meow' : fun < BORED ? 'bored' : love > LOVED && dice.chance(0.25) ? 'love' : 'meow';
+    return { ...say(state, topic, asked), nextMeow: state.clock + dice.between(...wait) };
   },
   hearts: (state, { count = 3 }, { dice }) => hearts(state, dice, count),
   sparks: (state, _, { dice }) => [0, 1, 2, 3, 4].reduce((next) => {
@@ -119,19 +122,29 @@ function jumpAt(state, toy, { world, dice }) {
   const secs = Math.sqrt((2 * rise) / GRAVITY), facing = toy.x > cat.x ? 1 : -1;
   const x = clamp(toy.x + toy.vx * secs * 0.5, MARGIN * size, world.w - MARGIN * size) - facing * PAW * size;
   const up = withCat(state, { facing, vx: clamp((x - cat.x) / secs, -260 * size, 260 * size), vy: -Math.sqrt(2 * GRAVITY * rise) * size, on: null, low: false, aim: null, grab: null, speed: 0, motion: 'snatch', motionT: 0 });
-  return { ...play(up, 'hop', 0.3), memo: { until: dice.between(0.9, 1.7) } };
+  return { ...up, memo: { until: dice.between(0.9, 1.7) } };
 }
 
 /** She has it: from now on she hangs from it. Close to the floor she only bats it. */
 function grasp(state, toy, { world }) {
   const size = sizeOf(state), low = toy.y + (SNATCH.lowest - 8) * size > world.floor;
-  const had = play(need(setProp(state, toy.id, { interest: toy.interest * 0.85 }), { fun: 0.08, energy: -0.012 }), 'chirp', 0.5);
+  const had = say(need(setProp(state, toy.id, { interest: toy.interest * 0.85 }), { fun: 0.08, energy: -0.012 }), 'caught');
   if (low) return had;
   const hung = withCat(countedFrom(had, toy.x - state.cat.facing * PAW * size, toy.y), { clasp: toy.id, vx: 0, vy: 0, motion: 'hang', motionT: 0 });
   return { ...hung, memo: { until: state.memo.until, since: state.clock } };
 }
 
+const COME = { times: 4, points: 40, rests: 0.35, patience: 2.5 }; // how often she follows, dots and seconds that show where, seconds she waits for that
+
 export const ACTS = {
+  /** Called: looks up until the hand has moved away from the button, which was at from, and rests where it wants her. Then she goes there. */
+  come(state, { times = COME.times, from }, tools) {
+    if (state.cat.on === null) return [state, false];
+    const { cursor, stepT } = state, pointed = !from || Math.hypot(cursor.x - from.x, cursor.y - from.y) > COME.points * sizeOf(state);
+    if (!(pointed && cursor.still > COME.rests) && stepT < COME.patience) return [setMotion(faceTo(state, cursor.x), 'greet'), false];
+    return [{ ...state, plan: [state.plan[0], ...followPlan(state, tools, times)] }, true];
+  },
+
   /** Jumps up at a toy that somebody holds above her, and hangs from it for a moment. */
   snatch(state, step, tools) {
     const { cat, memo } = state, size = sizeOf(state), toy = propOf(state, step.id);
@@ -161,7 +174,7 @@ export const ACTS = {
       if (state.stepT < 0.15) return [setMotion(faceTo(state, cursor.x), 'gather'), false];
       const x = clamp(cursor.x, MARGIN * size, tools.world.w - MARGIN * size), rise = clamp((cat.y - cursor.y) / size - 22, 12, 420);
       const up = withCat(state, { ...launch(cat, x, cat.y, rise, size), on: null, aim: null, speed: 0, motion: 'leap', motionT: 0 });
-      return [{ ...play(up, 'chirp', 0.6), memo: { leapt: true } }, false];
+      return [{ ...up, memo: { leapt: true } }, false];
     }
     const near = Math.hypot(cursor.x - cat.x, cursor.y - (cat.y - 24 * size)) < 34 * size;
     return [state, near || cat.on !== null];
@@ -174,7 +187,7 @@ export const ACTS = {
     const [motion, dx, dy] = toyPlace(state, t), goal = bodyPoint(state, dx, dy), from = state.stolen ?? state.cursor, f = 1 - Math.exp(-dt * 20);
     const stolen = { x: clamp(from.x + (goal.x - from.x) * f, 2, world.w - 2), y: clamp(from.y + (goal.y - from.y) * f, world.top + 2, world.h - 2) };
     const held = { ...(motion ? setMotion(state, motion) : state), stolen };
-    return [tools.dice.chance(dt * 1.4) ? play(held, 'chirp', 0.35) : held, false];
+    return [state.stolen ? held : say(held, 'steal'), false];
   },
 
   effect: (state, step, tools) => [EFFECTS[step.what](state, step, tools), true],
@@ -183,7 +196,7 @@ export const ACTS = {
     const food = propOf(state, step.id);
     if (food?.left <= 0) return [state, true];
     if (!food || Math.abs(food.x - state.cat.x) > 40 * sizeOf(state) || food.on !== state.cat.on) return giveUp(state); // somebody took it
-    const { gain, bites, sound } = FOOD[food.kind];
+    const { gain, bites } = FOOD[food.kind];
     const moving = setMotion(state, food.kind === 'water' ? 'drink' : 'eat');
     if (state.clock < (state.memo?.next ?? 0)) return [moving, false];
     const left = food.left - 1 / bites < 0.01 ? 0 : food.left - 1 / bites;
@@ -191,7 +204,7 @@ export const ACTS = {
     const fed = need(setProp(moving, food.id, { left, emptied: food.t }), { food: gain / bites });
     const messy = [0, 1].reduce((next) => addBit(next, food.kind === 'water' ? 'drop' : 'crumb', mouth.x, mouth.y,
       { vx: tools.dice.between(-40, 40), vy: -tools.dice.between(40, 90), pull: 320, life: 0.45 }), fed);
-    return [{ ...play(messy, sound, 0.4), memo: { next: state.clock + 0.68 } }, false];
+    return [{ ...messy, memo: { next: state.clock + 0.68 } }, false];
   },
 
   lick(state, step, tools) {
@@ -208,9 +221,8 @@ export const ACTS = {
     const left = treat.left - tools.dt / 9;
     const licking = need(setProp(lies ? setMotion(facing, 'eat') : setMotion(withCat(facing, { reach: dy > 34 ? 1 : 0 }), 'lick'), treat.id, { left }), { food: tools.dt / 80, love: tools.dt / 120 });
     const happy = tools.dice.chance(tools.dt * 0.9) ? hearts(licking, tools.dice, 1) : licking;
-    const heard = tools.dice.chance(tools.dt * 1.6) ? play(happy, 'lap', 0.35) : happy;
-    if (left > 0) return [heard, false];
-    return [then(dropProp(heard, treat.id), stay('love', 2.4, { face: 'cursor' }), stay('groom', 4.4)), true];
+    if (left > 0) return [happy, false];
+    return [then(dropProp(happy, treat.id), stay('love', 2.4, { face: 'cursor' }), stay('groom', 4.4)), true];
   },
 
   inBox(state, step) {
@@ -239,9 +251,10 @@ export const ACTS = {
   },
 
   push(state, step) {
-    const cup = state.props.find((prop) => prop.kind === 'cup' && prop.on !== null);
+    const cup = state.props.find((prop) => prop.kind === 'cup');
     const size = sizeOf(state), share = pushed(state.stepT);
     if (!cup || Math.abs(cup.x - state.cat.x) > 45 * size) return giveUp(state);
+    if (cup.on === null) return state.memo ? [state, true] : giveUp(state); // over it went, now she looks innocent
     const from = state.memo?.from ?? cup.x - cup.ledgeLeft; // measured from the window, which may move
     const moving = { ...setProp(setMotion(state, 'push'), cup.id, { x: cup.ledgeLeft + from + step.side * 11 * share * size }), memo: { from } };
     if (share < 0.999) return [moving, false];

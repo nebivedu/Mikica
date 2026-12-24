@@ -23,14 +23,14 @@ final class CarePanel: NSObject {
     private var monitor: Any?
     private var pictures: [String: CGImage] = [:]
     private var checkedAt = 0.0
-    private var out = Set<String>() // beads that were already there and need not pop up again
+    private var out = Set<String>() // where there was already a minus, it need not pop up again
 
     static let size = NSSize(width: 488, height: 440)
     static let corner: CGFloat = 26
     /// Where the pages are, below her portrait and right of their names.
     private static let body = NSRect(x: 148, y: 106, width: 328, height: 322)
     private static let foot: CGFloat = 278 // from the top of a page
-    private static let reach: CGFloat = 11 // how far a bead lies over the corner of its picture
+    private static let reach: CGFloat = 12 // how far a minus and the room around it lie over the corner of a picture
     private static let symbols = ["feed": "fork.knife", "play": "tennisball.fill", "place": "bed.double.fill", "climb": "macwindow",
                                   "decor": "leaf.fill", "ask": "bubble.left.fill", "settings": "slider.horizontal.3"]
 
@@ -154,21 +154,17 @@ final class CarePanel: NSObject {
         let face = PlateView(frame: NSRect(x: 12, y: 12, width: 96, height: 82))
         face.picture = image(care.face)
         head.addSubview(face)
-        let mute = glass(care.mute), hide = glass(care.hide, title: links.isHidden() ? care.hide.other : nil)
-        mute.picture = image(care.mute.art)
-        mute.toolTip = care.mute.title
-        mute.setFrameSize(NSSize(width: mute.room, height: GlassButton.height))
-        mute.setFrameOrigin(NSPoint(x: CarePanel.size.width - 10 - mute.frame.width, y: 10))
+        let hide = glass(care.hide, title: links.isHidden() ? care.hide.other : nil)
         hide.isMain = links.isHidden()
         hide.symbol = links.isHidden() ? "eye" : "eye.slash"
         hide.setFrameSize(NSSize(width: hide.room, height: GlassButton.height))
-        hide.setFrameOrigin(NSPoint(x: mute.frame.minX - 2 - hide.frame.width, y: 10))
+        hide.setFrameOrigin(NSPoint(x: CarePanel.size.width - 10 - hide.frame.width, y: 10))
         let name = label(care.name, 18, Paint.ink, .semibold), mood = label(care.mood, 13, Paint.soft)
         name.sizeToFit()
         name.setFrameOrigin(NSPoint(x: 122, y: 13))
         mood.lineBreakMode = .byTruncatingTail
         mood.frame = NSRect(x: 126 + name.frame.width, y: 18, width: max(0, hide.frame.minX - 130 - name.frame.width), height: 18)
-        [name, mood, hide, mute].forEach { head.addSubview($0) }
+        [name, mood, hide].forEach { head.addSubview($0) }
         for (n, need) in care.needs.enumerated() {
             let (x, y) = (124 + CGFloat(n % 2) * 164, 52 + CGFloat(n / 2) * 22)
             let title = label(need.title, 12, need.low ? Paint.low : Paint.soft, need.low ? .semibold : .regular)
@@ -200,6 +196,7 @@ final class CarePanel: NSObject {
             let less = MinusButton(title: away.title, target: self, action: #selector(pick(_:)))
             less.identifier = NSUserInterfaceItemIdentifier(away.id)
             less.toolTip = away.title
+            less.picture = image("minus")
             less.frame = NSRect(x: tile.frame.minX - CarePanel.reach, y: tile.frame.minY - CarePanel.reach, width: MinusButton.side, height: MinusButton.side)
             view.addSubview(less)
             if !out.contains(away.id) { less.popUp() }
@@ -319,7 +316,7 @@ final class CarePanel: NSObject {
             let name = view.identifier?.rawValue ?? String(describing: type(of: view)), box = page.convert(view.bounds, from: view)
             if !page.bounds.contains(box) { wrong.append("\(name) reaches out of the panel") }
             if let tile = view as? Tile, tile.picture == nil { wrong.append("\(name) has no picture") }
-            if let bead = view as? MinusButton, !canBeHit(bead) { wrong.append("\(name) cannot be clicked everywhere") }
+            if let less = view as? MinusButton, less.picture == nil || !canBeHit(less) { wrong.append("\(name) cannot be seen or clicked everywhere") }
         }
         for view in all(in: page) {
             if let words = view as? NSTextField, isCut(words) { wrong.append("\(words.stringValue) is cut off on \(id)") }
@@ -329,11 +326,11 @@ final class CarePanel: NSObject {
 
     private func all(in view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + all(in: $0) } }
 
-    /// Whether a click on every edge of the bead arrives at it.
-    private func canBeHit(_ bead: MinusButton) -> Bool {
+    /// Whether a click on every edge of the minus arrives at it.
+    private func canBeHit(_ less: MinusButton) -> Bool {
         guard let above = page.superview else { return false }
         let around: [NSPoint] = [NSPoint(x: 0, y: 0), NSPoint(x: -10, y: 0), NSPoint(x: 10, y: 0), NSPoint(x: 0, y: -10), NSPoint(x: 0, y: 10), NSPoint(x: -7, y: -7), NSPoint(x: 7, y: 7)]
-        return around.allSatisfy { page.hitTest(bead.convert(NSPoint(x: bead.bounds.midX + $0.x, y: bead.bounds.midY + $0.y), to: above)) === bead }
+        return around.allSatisfy { page.hitTest(less.convert(NSPoint(x: less.bounds.midX + $0.x, y: less.bounds.midY + $0.y), to: above)) === less }
     }
 
     private func isCut(_ words: NSTextField) -> Bool {

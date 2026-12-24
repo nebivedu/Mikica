@@ -175,11 +175,11 @@ test('she never gets lost when pieces, windows and her size change all the time'
   assert.equal(live(begin({ ...now, props: [] }, 'watch', []), 8).cat.y, FLOOR_Y);
 });
 
-test('scratching is heard, on a post as well as on a window', () => {
+test('she has something to say about scratching, on a post as well as on a window', () => {
   for (const [id, windows] of [['place.post', []], ['climb.scratcher', [box({ y: 400, h: 420 })]]]) {
-    const world = desk({ windows }), heard = [];
-    live(live(placed(), 0.1, { world, events: choose(id) }), 30, { world, each: (s) => { if (s.cat.motion === 'claw') heard.push(...s.sounds.map(({ name }) => name)); } });
-    assert.ok(heard.filter((name) => name === 'claw').length >= 3, `${id}: only ${heard}`);
+    const world = desk({ windows }), said = [], eager = { ...placed(), settings: { ...placed().settings, voice: 'chatty' } };
+    live(live(eager, 0.1, { world, events: choose(id) }), 30, { world, each: (s) => { if (s.bubble && s.bubble.since === s.clock) said.push(s.bubble.topic); } });
+    assert.ok(said.includes('claw'), `${id}: only ${said}`);
   }
 });
 

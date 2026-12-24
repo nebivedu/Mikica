@@ -1,9 +1,9 @@
 /** A pretend desktop in the browser: draws what the engine says and passes on what the mouse does. */
 const cursor = { x: innerWidth / 2, y: innerHeight / 2 };
-const layers = new Map(), buffers = new Map();
+const layers = new Map();
 const windows = [...document.querySelectorAll('.window')], order = [...windows];
 const pointer = document.getElementById('pointer');
-let lastInput = performance.now(), audio = null, purr = null, hidden = false, pressed = false, tug = 0, frame = null;
+let lastInput = performance.now(), hidden = false, pressed = false, tug = 0, frame = null;
 
 function world() {
   const now = new Date(), pulled = tug;
@@ -59,20 +59,6 @@ function draw(sprites) {
   for (const [id, { canvas }] of layers) if (!seen.has(id)) { canvas.remove(); layers.delete(id); }
 }
 
-async function unlockAudio() {
-  if (audio) return;
-  audio = new AudioContext();
-  for (const [name, data] of Object.entries(SOUNDS)) buffers.set(name, await audio.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer));
-}
-function sound(name, volume, loop = false) {
-  if (!audio || !buffers.has(name)) return null;
-  const source = audio.createBufferSource(), gain = audio.createGain();
-  source.buffer = buffers.get(name); source.loop = loop; gain.gain.value = volume;
-  if (!loop) source.playbackRate.value = 0.95 + 0.1 * Math.random(); // never twice exactly the same
-  source.connect(gain).connect(audio.destination); source.start();
-  return source;
-}
-
 let card = null;
 function showCard(data) {
   if (!data) { card?.remove(); card = null; return; }
@@ -102,9 +88,6 @@ function tick() {
   before = now;
   draw(hidden ? [] : frame.sprites);
   showCard(hidden ? null : frame.card);
-  frame.sounds.forEach(({ name, volume }) => sound(name, volume));
-  if (frame.purr && !purr) purr = sound('purr', frame.purr, true);
-  if (!frame.purr && purr) { purr.stop(); purr = null; }
   document.documentElement.classList.toggle('stolen', frame.cursor !== null);
   pointer.toggleAttribute('hidden', frame.cursor === null);
   if (frame.cursor) pointer.style.transform = `translate(${frame.cursor.x}px,${frame.cursor.y}px)`;
@@ -149,7 +132,6 @@ addEventListener('pointermove', (event) => {
 addEventListener('pointerdown', (event) => {
   place(event);
   pressed = event.button === 0;
-  unlockAudio();
   if (panel.holds(event.target) || welcome.holds(event.target) || event.target.closest?.('#status')) return;
   panel.close();
   if (event.button === 0) {

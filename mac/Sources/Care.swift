@@ -44,7 +44,6 @@ struct Care: Equatable {
     let mood: String
     let face: String
     let needs: [Need]
-    let mute: Choice
     let hide: Choice
     let undo: Choice?
     let welcome: Welcome?
@@ -56,11 +55,10 @@ struct Care: Equatable {
 
     init?(_ raw: [String: Any]) {
         guard let name = raw["name"] as? String, let mood = raw["mood"] as? String, let face = raw["face"] as? String,
-              let mute = Care.choice(raw["mute"]), let hide = Care.choice(raw["hide"]), let settings = raw["settings"] as? [String: Any] else { return nil }
+              let hide = Care.choice(raw["hide"]), let settings = raw["settings"] as? [String: Any] else { return nil }
         self.name = name
         self.mood = mood
         self.face = face
-        self.mute = mute
         self.hide = hide
         undo = Care.choice(raw["undo"])
         welcome = Care.welcome(raw["welcome"])

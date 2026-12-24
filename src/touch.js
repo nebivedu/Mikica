@@ -1,8 +1,8 @@
 import { clamp } from './raster.js';
 import { ALL, COURSE, highOf, IN_AIR, isFixed, lasts, offers, PIECES, PORTIONS, roomForKind, TOPS } from './catalog.js';
 import { jointFor, jointNear, roomFor } from './joints.js';
-import { addBit, addProp, bodyPoint, dropProp, LOUDNESS, need, play, propOf, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
-import { coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, stay, stayIn, zoomies } from './plans.js';
+import { addBit, addProp, bodyPoint, dropProp, need, propOf, say, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
+import { coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, HELD, stay, stayIn, zoomies } from './plans.js';
 import { bedOf, restPlan } from './ideas.js';
 import { hearts, interrupt } from './acts.js';
 import { bringBackLast, clearAway, takeAway } from './tidy.js';
@@ -41,7 +41,7 @@ export function trackCursor(state, { world, dt }) {
   }
   const prop = propOf(state, grip.what);
   const held = { ...seen, grip: { ...grip, rub: false, moved: true, ...(prop && grip.dx === undefined ? { dx: prop.x - grip.x, dy: prop.y - grip.y } : {}) } };
-  return grip.what === 'cat' ? play(interrupt(held, 'held', []), 'mrrp', 0.6) : held;
+  return grip.what === 'cat' ? say(interrupt(held, 'held', []), 'lifted') : held;
 }
 
 /** What hangs on the cursor falls from it: after a drag when the button comes up, after a click with the next click. */
@@ -85,10 +85,10 @@ function putThing(state, prop, grip, speed, { surfaces, world }) {
 /** Hangs a piece up: with a click where it joins something, or just in the air. */
 function hangPiece(state, prop, joint) {
   const hung = setProp(state, prop.id, { on: IN_AIR, vx: 0, vy: 0, tie: null, high: undefined, shown: undefined, ...(joint ?? {}) }), size = sizeOf(state);
-  if (!joint?.tie || joint.tie.how === 'face') return play(hung, 'plop', 0.4);
+  if (!joint?.tie || joint.tie.how === 'face') return hung;
   const { w, level } = PIECES[prop.kind], h = highOf({ kind: prop.kind, high: joint.high }), side = joint.tie.how === 'side' ? -joint.tie.side : joint.tie.how === 'end' ? -joint.tie.side : 0;
   const [x, y] = [joint.x + side * (w / 2) * size, joint.y - (side && level ? Math.min(h, 12) / 2 : h) * size];
-  return [-1, 0, 1].reduce((next, n) => addBit(next, 'spark', x + n * 6 * size, y - Math.abs(n) * 3 * size, { vx: n * 10, vy: -14 * size, life: 0.6 }), play(hung, 'plop', 0.6));
+  return [-1, 0, 1].reduce((next, n) => addBit(next, 'spark', x + n * 6 * size, y - Math.abs(n) * 3 * size, { vx: n * 10, vy: -14 * size, life: 0.6 }), hung);
 }
 
 function tapCat(state, tools) {
@@ -97,18 +97,18 @@ function tapCat(state, tools) {
   if (state.cat.on === null || state.doing === 'crazy') return tapped;
   if (taps.length >= 6) { // enough is enough
     const away = state.cat.x - state.cat.facing * 130 * sizeOf(state);
-    return interrupt(play({ ...tapped, taps: [] }, 'mrrp'), 'offended', [stay('swipe', 0.5), { do: 'go', x: away, pace: 'trot' }, stay('tailFlick', 3), stay('groom', 5)]);
+    return interrupt(say({ ...tapped, taps: [] }, 'offended'), 'offended', [stay('swipe', 0.5), { do: 'go', x: away, pace: 'trot' }, stay('tailFlick', 3), stay('groom', 5)]);
   }
-  if (state.cat.motion === 'sleep') return interrupt(play(tapped, 'mrrp', 0.5), 'wake', [stay('yawn', 2), stay('sit', 5, { face: 'cursor' })]);
+  if (state.cat.motion === 'sleep') return interrupt(say(tapped, 'woken'), 'wake', [stay('yawn', 2), stay('sit', 5, { face: 'cursor' })]);
   if (taps.length >= 2 && state.clock - taps.at(-2) < 0.45) {
-    return interrupt(play(tapped, 'chirp'), 'hop', [{ do: 'leap', x: state.cat.x, to: state.cat.on, rise: 40 }, stay('land', 0.36), stay('front', 2)]);
+    return interrupt(say(tapped, 'greet'), 'hop', [{ do: 'leap', x: state.cat.x, to: state.cat.on, rise: 40 }, stay('land', 0.36), stay('front', 2)]);
   }
   return interrupt(tapped, 'hello', dice.pick([
-    [effect('say', { sound: 'chirp' }), stay('beg', 3, { face: 'cursor' })],
+    [effect('say', { topic: 'greet' }), stay('beg', 3, { face: 'cursor' })],
     [effect('meow'), stay('meow', 0.9, { face: 'cursor' }), stay('sit', 2, { face: 'cursor' })],
     [stay('love', 2.6, { face: 'cursor' }), effect('hearts', { count: 1 })],
     [stay('rub', 2.6), effect('hearts', { count: 1 })],
-    [effect('say', { sound: 'chirp' }), stay('tilt', 3.5)],
+    [effect('say', { topic: 'puzzled' }), stay('tilt', 3.5)],
   ]));
 }
 
@@ -117,7 +117,7 @@ function tapProp(state, prop, { dice }) {
   if (prop.kind === 'note') return openNote(dropProp(state, prop.id), dice);
   if (prop.kind === 'rose' || prop.kind === 'leaf') return hearts(dropProp(need(state, { love: 0.03 }), prop.id), dice, 4);
   if (prop.kind === 'yarn') return setProp(state, prop.id, { vx: away * 190 * size, vy: -120 * size, on: null, interest: 1 });
-  if (prop.kind === 'mouse') return play(setProp(state, prop.id, { fuel: MOUSE_FUEL, heading: away, interest: 1 }), 'squeak', 0.5);
+  if (prop.kind === 'mouse') return setProp(state, prop.id, { fuel: MOUSE_FUEL, heading: away, interest: 1 });
   if (isFixed(prop.kind) || (['inBox', 'den'].includes(state.plan[0]?.do) && state.plan[0].id === prop.id)) return state; // not while she is in it
   if (lasts(prop.kind) || FOOD[prop.kind]) return setProp(state, prop.id, { vy: -70 * size, on: null }); // a little hop
   return state;
@@ -127,7 +127,7 @@ export function openNote(state, dice) {
   const { notes } = state;
   if (!notes.length) return state;
   const text = notes[state.notesRead % notes.length];
-  return hearts(play({ ...state, notesRead: state.notesRead + 1, card: { text, until: state.clock + 14 } }, 'mrrp', 0.5), dice, 2);
+  return hearts({ ...state, notesRead: state.notesRead + 1, card: { text, until: state.clock + 14 } }, dice, 2);
 }
 
 const STROKE = 26, TOUCH_TIME = 0.14; // dots and seconds of moving over her that count as petting, not as passing by
@@ -165,7 +165,7 @@ function rubBelly(state, { dt, dice }) {
   const petted = state.petted + dt;
   const warm = need({ ...felt, petted }, { love: dt * 0.018, fun: dt * 0.006 }), loved = dice.chance(dt * 1.2) ? hearts(warm, dice, 1) : warm;
   if (cat.motion !== 'bellyRub' && cat.motion !== 'kick') return { ...loved, plan: [{ do: 'purr', motion: 'bellyRub' }, ...ENOUGH], stepT: 0, memo: null }; // still at it
-  if (cat.motion === 'bellyRub' && petted > 5 && dice.chance(dt * 0.22)) return { ...play({ ...loved, petted: 1 }, 'chirp', 0.5), plan: [stay('kick', 1.5), { do: 'purr', motion: 'bellyRub' }, ...ENOUGH], stepT: 0 };
+  if (cat.motion === 'bellyRub' && petted > 5 && dice.chance(dt * 0.22)) return { ...loved, petted: 1, plan: [stay('kick', 1.5), { do: 'purr', motion: 'bellyRub' }, ...ENOUGH], stepT: 0 };
   return loved;
 }
 
@@ -178,17 +178,16 @@ function enjoy(state, dt, dice) {
     return { ...loved, plan: [{ do: 'purr', motion: 'purrFlop' }, stay('roll', 2.5), stay('belly', 4), stay('flop', 4)], stepT: 0 };
   }
   if (petted > 16 && state.cat.motion === 'purrFlop' && dice.chance(dt * 0.12)) {
-    return { ...play(loved, 'chirp'), stroke: 0, petted: 0, plan: [stay('kick', 1.6), stay('belly', 3), stay('love', 2.4)], stepT: 0 };
+    return { ...loved, stroke: 0, petted: 0, plan: [stay('kick', 1.6), stay('belly', 3), stay('love', 2.4)], stepT: 0 };
   }
   return loved;
 }
 
-/** Menu choices: feed.*, play.*, place.*, climb.*, decor.*, ask.*, away.*, clear.*, undo, size.*, voice.*, fx.*, lang.*, mute, grab, met, note. */
+/** Menu choices: feed.*, play.*, place.*, climb.*, decor.*, ask.*, away.*, clear.*, undo, size.*, voice.*, lang.*, grab, met, note. */
 function choose(state, id, tools) {
   const { dice } = tools, [group, name] = String(id).split('.');
   const set = (changes) => ({ ...state, settings: { ...state.settings, ...changes } });
-  if (id === 'ask.course') return askCourse(state, tools);
-  if (group === 'ask' && offers(group, name)) return state.cat.on === null || state.grip ? state : interrupt(state, name, ASK[name](state, tools));
+  if (group === 'ask' && offers(group, name)) return ask(state, id, tools);
   if (group === 'feed' && offers(group, name) && FOOD[name]) return serve(state, name, tools);
   if (group === 'climb' && offers(group, name)) return hangSomewhere(noticing(state), name, tools);
   if (offers(group, name)) return offer(noticing(state), name, HELD.includes(name) || name === 'butterfly' ? atCursor(state, tools) : besideHer(state, tools, name));
@@ -198,12 +197,22 @@ function choose(state, id, tools) {
   if (group === 'size' && Object.hasOwn(SIZES, name)) return set({ size: name });
   if (group === 'voice' && Object.hasOwn(VOICES, name)) return { ...set({ voice: name }), nextMeow: state.clock + (VOICES[name]?.[0] ?? 0) };
   if (group === 'lang' && ['en', 'sl'].includes(name)) return set({ lang: name });
-  if (group === 'fx' && Object.hasOwn(LOUDNESS, name)) return set({ fx: name });
-  if (group === 'mute') return set({ mute: !state.settings.mute });
   if (group === 'grab') return set({ grab: !state.settings.grab });
   if (group === 'met') return set({ met: true });
   if (group === 'note') return openNote(state, dice);
   return state;
+}
+
+/** What she is asked for. In the air it waits until she has landed; from the side of a window she jumps off for it. */
+function ask(state, id, tools) {
+  const { cat, grip, cursor } = state, name = id.split('.')[1], from = state.asked?.id === id ? state.asked.from : { x: cursor.x, y: cursor.y };
+  if (grip) return state;
+  if (cat.on === null) {
+    const waits = { ...state, asked: { id, from } };
+    return cat.wall ? interrupt(waits, 'fall', [{ do: 'air' }, stay('land', 0.36)]) : waits;
+  }
+  const free = { ...state, asked: null };
+  return name === 'course' ? askCourse(free, tools) : interrupt(free, name, ASK[name](free, tools, from));
 }
 
 /** She looks up from whatever she is doing. */
@@ -236,17 +245,16 @@ function serve(state, kind, tools) {
   const size = sizeOf(state), same = state.props.filter((prop) => prop.kind === kind), { dice } = tools;
   const begun = same.find((prop) => !prop.hidden && (prop.left < 1 || prop.refused)) ?? (same.length >= PORTIONS ? same[0] : null);
   if (begun) {
-    const full = play(setProp(state, begun.id, { left: 1, t: 0, refused: undefined, interest: 1 }), 'plop', 0.4);
+    const full = say(setProp(state, begun.id, { left: 1, t: 0, refused: undefined, interest: 1 }), 'food');
     return [-9, 0, 9].reduce((next, dx) => addBit(next, 'spark', begun.x + dx * size, begun.y - dice.between(10, 18) * size, { vy: -16 * size, life: 0.7 }), full);
   }
   const { x, y } = besideHer(state, tools), aside = same.length * 30 * size * (x > state.cat.x ? 1 : -1), { w } = tools.world;
   const free = x + aside > 20 * size && x + aside < w - 20 * size ? x + aside : x - aside;
-  return play(addProp(state.doing === 'eat' ? state : noticing(state), kind, free, y), 'chirp', 0.4); // who is eating may go on
+  return say(addProp(state.doing === 'eat' ? state : noticing(state), kind, free, y), 'food'); // who is eating may go on
 }
 
 /** Runs over everything that stands around. When there is nothing yet, a first course appears. */
 function askCourse(state, tools) {
-  if (state.cat.on === null || state.grip) return state;
   const some = state.props.some((prop) => COURSE.includes(prop.kind) && (offers('place', prop.kind) || isFixed(prop.kind))), size = sizeOf(state), { world } = tools;
   const ready = some ? state : FIRST_COURSE.reduce((next, [kind, across, up]) => addProp(next, kind, across * world.w, world.floor - up * size, isFixed(kind) ? { on: IN_AIR } : {}), state);
   return interrupt(ready, 'course', [stay('front', some ? 0.4 : 1.2), ...coursePlan(ready)]);
@@ -263,13 +271,13 @@ function offer(state, kind, { x, y }, taken = false) {
   if (MANY(kind)) {
     const all = state.props.filter((prop) => lasts(prop.kind)), full = same.length >= roomForKind(kind) ? same : all.length >= ALL ? all : null;
     const tooMany = full && oldest(full, state.props);
-    return play(addProp(dropProp(state, tooMany), kind, x, y, { fresh: true, ...(isFixed(kind) ? { on: IN_AIR } : {}) }), 'chirp', 0.4);
+    return say(addProp(dropProp(state, tooMany), kind, x, y, { fresh: true, ...(isFixed(kind) ? { on: IN_AIR } : {}) }), 'news');
   }
-  if (FOOD[kind]) return play(addProp({ ...state, props: state.props.filter((prop) => prop.kind !== kind || prop.left === 1).filter((prop, _, all) => prop.kind !== kind || all.filter((p) => p.kind === kind).indexOf(prop) < PORTIONS - 1) }, kind, x, y), 'chirp', 0.4);
+  if (FOOD[kind]) return say(addProp({ ...state, props: state.props.filter((prop) => prop.kind !== kind || prop.left === 1).filter((prop, _, all) => prop.kind !== kind || all.filter((p) => p.kind === kind).indexOf(prop) < PORTIONS - 1) }, kind, x, y), 'food');
   const others = { ...state, props: state.props.filter((prop) => prop.kind !== kind && !(HELD.includes(kind) && HELD.includes(prop.kind))) };
   if (same.some((prop) => prop.held || kind === 'box' || kind === 'towel') && !taken) return { ...others, card: same.some((prop) => prop.held) ? null : state.card };
   const extra = HELD.includes(kind) ? { held: taken ? 'drag' : 'click' } : kind === 'mouse' ? { fuel: MOUSE_FUEL, heading: x > state.cat.x ? 1 : -1 } : kind === 'towel' ? { fresh: true } : {};
-  const given = play(addProp(others, kind, x, y, extra), 'chirp', 0.4);
+  const given = say(addProp(others, kind, x, y, extra), kind === 'churu' ? 'food' : 'news');
   return extra.held === 'click' ? withAdvice(given) : given;
 }
 
@@ -284,12 +292,12 @@ function take(state, { id, x, y }, tools) {
 }
 
 const ASK = {
-  come: (state, tools) => greetPlan(state, state.cursor.x, tools),
+  come: (state, tools, from) => [{ do: 'come', from }],
   sit: () => [stay('sit', 6, { face: 'cursor' }), stay('front', 19)],
   sleep: (state, tools) => [...(bedOf(state, tools) ? [stay('yawn', 2)] : []), ...restPlan(state, tools, 900)],
   belly: () => [stay('flop', 1), stay('roll', 1.6), stay('belly', 9), stay('flop', 3)],
   zoomies: (state, tools) => zoomies(state, tools, 6),
-  speak: () => [effect('meow'), stay('meow', 0.9, { face: 'cursor' }), stay('sit', 2, { face: 'cursor' })],
+  speak: () => [effect('meow', { asked: true }), stay('meow', 0.9, { face: 'cursor' }), stay('sit', 2, { face: 'cursor' })],
   gift: (state, tools) => giftPlan(state, tools.dice.pick(['note', 'note', 'rose']), tools),
 };
 

@@ -86,11 +86,8 @@ final class Tile: HoverButton {
 
     /// How many are out, in the corner.
     private func draw(count: Int) {
-        let words = NSAttributedString(string: "×\(count)", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.white])
-        let wide = ceil(words.size().width) + 10, badge = NSRect(x: bounds.width - wide - 6, y: 6, width: wide, height: 16)
-        Paint.towel.setFill()
-        NSBezierPath(roundedRect: badge, xRadius: 8, yRadius: 8).fill()
-        words.draw(at: NSPoint(x: badge.minX + 5, y: badge.minY + ((16 - words.size().height) / 2).rounded()))
+        let words = NSAttributedString(string: "×\(count)", attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: Paint.rgb(143, 47, 79)])
+        words.draw(at: NSPoint(x: bounds.width - ceil(words.size().width) - 8, y: 5))
     }
 
     /// In the middle of a box, as large as whole or half steps allow, with sharp dots.

@@ -19,7 +19,6 @@ const choices = (state, name, all) => all.map((id) => ({ id: `${name}.${id}`, ti
 const settingsOf = (state) => [
   { name: 'size', items: choices(state, 'size', ['small', 'medium', 'large']) },
   { name: 'voice', items: choices(state, 'voice', ['off', 'quiet', 'normal', 'chatty']) },
-  { name: 'fx', items: choices(state, 'fx', ['none', 'soft', 'full']) },
   { name: 'lang', items: LANGUAGES.map(([id, title]) => ({ id: `lang.${id}`, title, checked: state.settings.lang === id })) },
 ];
 
@@ -30,7 +29,6 @@ const heartsOf = (share) => {
   return Array.from({ length: HEARTS }, (_, n) => (halves >= n * 2 + 2 ? 'heartFull' : halves === n * 2 + 1 ? 'heartHalf' : 'heartEmpty'));
 };
 const bar = (share) => '♥'.repeat(Math.max(1, Math.round(share * HEARTS))).padEnd(HEARTS, '♡');
-const muteOf = ({ settings }) => ({ id: 'mute', title: WORDS[settings.lang][settings.mute ? 'unmute' : 'mute'], checked: settings.mute, art: settings.mute ? 'soundOff' : 'soundOn' });
 
 /** The whole menu as plain data; hosts only draw it. Items starting with app. are done by the host. */
 export function menuOf(state) {
@@ -42,10 +40,9 @@ export function menuOf(state) {
     LINE,
     group('feed'), group('play'), group('place'), group('climb'), group('decor'), group('ask', [{ id: 'note', title: words.note }]),
     { id: 'clear.all', title: words.clearAll }, ...(binOf(state) ? [{ id: 'undo', title: words.undo }] : []), LINE,
-    { id: 'mute', title: words.mute, checked: settings.mute },
     ...settingsOf(state).map(({ name, items }) => ({ title: words[name], items })),
     { id: 'grab', title: words.grab, checked: settings.grab },
-    { id: 'app.sounds', title: words.sounds }, { id: 'app.notes', title: words.notes }, { id: 'app.login', title: words.login },
+    { id: 'app.notes', title: words.notes }, { id: 'app.login', title: words.login },
     { id: 'app.hide', title: words.hide, other: words.show }, LINE, { id: 'app.quit', title: words.quit },
   ];
 }
@@ -87,14 +84,14 @@ function pageOf(state, name) {
 export function panelOf(state) {
   const { settings, needs } = state, words = WORDS[settings.lang], mood = moodNow(state), undo = undoOf(state, words);
   return {
-    name: NAME, mood: words.mood[mood], face: FACES[mood], mute: muteOf(state), hide: { id: 'app.hide', title: words.hide, other: words.show }, undo, welcome: welcomeOf(state, words),
+    name: NAME, mood: words.mood[mood], face: FACES[mood], hide: { id: 'app.hide', title: words.hide, other: words.show }, undo, welcome: welcomeOf(state, words),
     needs: NEEDS.map((id) => { const hearts = heartsOf(needs[id]); return { id, title: words[id], hearts, low: needs[id] < LOW, text: `${words[id]}: ${hearts.reduce((sum, art) => sum + { heartFull: 1, heartHalf: 0.5, heartEmpty: 0 }[art], 0)} ${words.of} ${HEARTS}` }; }),
     tabs: Object.keys(CATALOG).map((name) => pageOf(state, name)),
     settings: {
       title: words.settings, rows: settingsOf(state).map(({ name, items }) => ({ title: words[name], items })),
       switches: [{ id: 'grab', title: words.grab, checked: settings.grab }, { id: 'app.login', title: words.login }],
       actions: [
-        undo?.all ? undo : { id: 'clear.all', title: words.clearAll }, { id: 'app.notes', title: words.notes }, { id: 'app.sounds', title: words.sounds }, { id: 'app.quit', title: words.quit },
+        undo?.all ? undo : { id: 'clear.all', title: words.clearAll }, { id: 'app.notes', title: words.notes }, { id: 'app.quit', title: words.quit },
       ],
     },
   };

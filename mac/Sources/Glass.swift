@@ -139,14 +139,12 @@ final class GlassButton: HoverButton {
     }
 }
 
-/// The bead that takes one thing away. It sits on the corner of a picture, like on the home screen of a phone.
+/// Takes one thing away. It sits on the corner of a picture and is drawn in the dots of her hearts.
 final class MinusButton: HoverButton {
     static let side: CGFloat = 32 // easier to hit than it looks
-    private let bead: CGFloat = 22
-    override var shape: NSBezierPath {
-        let size = isUnder ? bead + 2 : bead
-        return NSBezierPath(ovalIn: NSRect(x: bounds.midX - size / 2, y: bounds.midY - size / 2, width: size, height: size))
-    }
+    var picture: CGImage?
+    private static let drawn: CGFloat = 22
+    override var shape: NSBezierPath { NSBezierPath(ovalIn: bounds.insetBy(dx: 5, dy: 5)) }
 
     /// Comes up out of its middle, for somebody who does not mind movement.
     func popUp() {
@@ -162,22 +160,10 @@ final class MinusButton: HoverButton {
         layer?.add(grow, forKey: "popUp")
     }
 
+    /// Lifts a little under the cursor and goes down when it is pressed.
     override func draw(_ dirtyRect: NSRect) {
-        NSGraphicsContext.saveGraphicsState()
-        let shade = NSShadow()
-        shade.shadowColor = Paint.rgb(74, 28, 56).withAlphaComponent(0.45)
-        shade.shadowBlurRadius = 4
-        shade.shadowOffset = NSSize(width: 0, height: -1.5)
-        shade.set()
-        NSColor.white.setFill()
-        shape.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        let glass = NSBezierPath(ovalIn: shape.bounds.insetBy(dx: 1.5, dy: 1.5)), box = glass.bounds
-        let (top, bottom) = isHighlighted ? (Paint.rgb(171, 101, 144), Paint.rgb(118, 56, 92)) : isUnder ? (Paint.rgb(220, 145, 191), Paint.rgb(160, 84, 130)) : (Paint.rgb(204, 132, 175), Paint.rgb(143, 74, 115))
-        NSGradient(starting: top, ending: bottom)?.draw(in: glass, angle: 90)
-        let light = NSBezierPath(roundedRect: NSRect(x: box.minX + 2.5, y: box.minY + 0.5, width: box.width - 5, height: 8), xRadius: 4, yRadius: 4) // from above, like on a glass bead
-        NSGradient(starting: NSColor(white: 1, alpha: 0.75), ending: NSColor(white: 1, alpha: 0.05))?.draw(in: light, angle: 90)
-        NSColor.white.setFill()
-        NSBezierPath(roundedRect: NSRect(x: bounds.midX - 5, y: bounds.midY - 1.25, width: 10, height: 2.5), xRadius: 1.25, yRadius: 1.25).fill()
+        guard let picture else { return }
+        let lift: CGFloat = isHighlighted ? 1 : isUnder ? -2 : 0, edge = (MinusButton.side - MinusButton.drawn) / 2
+        Tile.draw(picture, in: NSRect(x: edge, y: edge + lift, width: MinusButton.drawn, height: MinusButton.drawn))
     }
 }

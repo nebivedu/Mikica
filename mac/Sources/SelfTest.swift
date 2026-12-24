@@ -41,6 +41,7 @@ enum SelfTest {
         check("she can be saved", engine.save()?.contains("needs") == true)
         check("the desktop can be read", Desktop().world(resting: true, away: nil)["windows"] is [[String: Any]])
         check("panel lets clicks through, then takes them", clicks())
+        check("a click on empty glass stays there, one beside it is told", glassKeepsClicks())
         print(failures == 0 ? "All good" : "\(failures) failed")
         return failures == 0 ? 0 : 1
     }
@@ -59,6 +60,27 @@ enum SelfTest {
             _ = Welcome(hello, picture: engine.picture) { _ in }
             return (care.tabs.map(\.id) + ["settings"]).flatMap { panel.test(page: $0) }.map { "\(language): \($0)" }
         }
+    }
+
+    /// Clicks an empty place on the glass, then the room around it where there is one, with both buttons.
+    private static func glassKeepsClicks() -> Bool {
+        let window = Glass.window(Glass.sheet(NSSize(width: 200, height: 200), corner: 26), corner: 26)
+        guard let room = window.contentView else { return false }
+        var told = 0
+        window.onBeside = { told += 1 }
+        window.onCancel = { told += 100 }
+        let click = { (place: NSPoint) in
+            for kind in [NSEvent.EventType.leftMouseDown, .rightMouseDown] {
+                guard let event = NSEvent.mouseEvent(with: kind, location: place, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+                let view = room.hitTest(place)
+                if kind == .leftMouseDown { view?.mouseDown(with: event) } else { view?.rightMouseDown(with: event) }
+            }
+        }
+        click(NSPoint(x: window.around.left + 100, y: window.around.bottom + 100))
+        guard told == 0 else { return false }
+        guard window.around.left > 0 else { return true }
+        click(NSPoint(x: window.around.left / 2, y: window.around.bottom + 100))
+        return told == 2
     }
 
     private static func clicks() -> Bool {

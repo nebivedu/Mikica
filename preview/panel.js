@@ -1,18 +1,9 @@
-/** Small pictures for the pages, drawn with one line each. */
-const ICONS = {
-  feed: 'M5 2v5a2 2 0 0 0 4 0V2M7 2v14M13 16V2c-2 1-3 3-3 6h3',
-  play: 'M9 2a7 7 0 1 0 0 14A7 7 0 0 0 9 2ZM3 6c4 0 8 3 9 9M6 3c4 1 8 5 9 8M2.5 10c3 0 5 2 6 6',
-  place: 'M2 15V5M2 12h14v3M16 12v-2a3 3 0 0 0-3-3H7v5M4.5 7.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Z',
-  climb: 'M2.5 3h13v12h-13ZM2.5 6.5h13M5 4.8h.01M7 4.8h.01',
-  decor: 'M9 16V9M9 9C9 5 6 3 3 3c0 4 2 6 6 6ZM9 11c0-3 2-5 6-5 0 4-2 6-6 6',
-  ask: 'M3 3h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-4 4v-4H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z',
-  settings: 'M2 5h7M13 5h3M11 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM2 13h3M9 13h7M7 11a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
-  hide: 'M2 9s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5ZM9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM3 16 15 2',
-};
-function icon(name) {
+/** A small eye that is crossed out. */
+const HIDE = 'M2 9s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5ZM9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM3 16 15 2';
+function hideIcon() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path');
   svg.setAttribute('viewBox', '0 0 18 18'); svg.setAttribute('aria-hidden', 'true'); svg.classList.add('icon');
-  path.setAttribute('d', ICONS[name]);
+  path.setAttribute('d', HIDE);
   svg.append(path);
   return svg;
 }
@@ -33,6 +24,7 @@ function button(className, text, key, act) {
 /** The panel of the preview: how she is, a page of pictures for every group, and the settings. */
 function createPanel({ cat, picture, isHidden, choose, take }) {
   let box = null, page = 'feed', drawn = '', wanted = { x: 0, y: 0 }, out = new Set(), before = new Map(), later = [];
+  const small = (art, dot) => { const { w, h } = cat.picture(art); return picture(art, w * dot, h * dot); };
   const pick = (id, hand) => { choose(id); if (hand) close(); else setTimeout(refresh, 60); }; // with something in the hand, the panel would only be in the way
 
   /** Lets a tile be pulled out of the panel to put the thing somewhere. */
@@ -126,11 +118,11 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
     for (const { title, hearts, low, text: spoken } of data.needs) {
       const one = make('div', low ? 'low' : ''), row = make('dd');
       row.setAttribute('role', 'img'); row.setAttribute('aria-label', spoken);
-      row.append(...hearts.map((art) => picture(art, 14, 14)));
+      row.append(...hearts.map((art) => small(art, data.dot)));
       one.append(make('dt', '', title), row); needs.append(one);
     }
     const tools = make('div', 'tools'), hide = button(isHidden() ? 'glass main' : 'glass', undefined, data.hide.id, () => pick(data.hide.id));
-    if (!isHidden()) hide.append(icon('hide'));
+    if (!isHidden()) hide.append(hideIcon());
     hide.append(isHidden() ? data.hide.other : data.hide.title);
     tools.append(hide); text.append(name, needs); about.append(face, text, tools);
     return about;
@@ -139,10 +131,10 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
   function draw(data) {
     const pages = make('div', 'pages'), tabs = make('div', 'tabs'), body = make('div', 'page');
     tabs.setAttribute('role', 'tablist');
-    for (const { id, title } of [...data.tabs, { id: 'settings', title: data.settings.title }]) {
+    for (const { id, title, icon } of [...data.tabs, { ...data.settings, id: 'settings' }]) {
       const tab = button('', undefined, `tab.${id}`, () => { page = id; refresh(); });
       tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(id === page));
-      tab.append(icon(id), title);
+      tab.append(small(icon, data.dot), title);
       tabs.append(tab);
     }
     const now = data.tabs.find(({ id }) => id === page);

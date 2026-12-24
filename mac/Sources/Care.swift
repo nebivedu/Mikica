@@ -29,6 +29,7 @@ struct Care: Equatable {
     struct Group: Equatable {
         let id: String
         let title: String
+        let icon: String
         let hint: String
         let items: [Item]
         let clear: Choice?
@@ -43,12 +44,14 @@ struct Care: Equatable {
     let name: String
     let mood: String
     let face: String
+    let dot: Double // points for one dot of the hearts and of the pictures of the pages
     let needs: [Need]
     let hide: Choice
     let undo: Choice?
     let welcome: Welcome?
     let tabs: [Group]
     let settings: String
+    let settingsIcon: String
     let rows: [Group]
     let switches: [Choice]
     let actions: [Choice]
@@ -59,6 +62,7 @@ struct Care: Equatable {
         self.name = name
         self.mood = mood
         self.face = face
+        dot = (raw["dot"] as? NSNumber)?.doubleValue ?? 1.5
         self.hide = hide
         undo = Care.choice(raw["undo"])
         welcome = Care.welcome(raw["welcome"])
@@ -67,6 +71,7 @@ struct Care: Equatable {
         }
         tabs = Care.list(raw["tabs"]).map(Care.group)
         self.settings = settings["title"] as? String ?? ""
+        settingsIcon = settings["icon"] as? String ?? ""
         rows = Care.list(settings["rows"]).map(Care.group)
         switches = Care.list(settings["switches"]).compactMap(Care.choice)
         actions = Care.list(settings["actions"]).compactMap(Care.choice)
@@ -87,7 +92,7 @@ struct Care: Equatable {
     }
 
     private static func group(_ raw: [String: Any]) -> Group {
-        Group(id: raw["id"] as? String ?? "", title: raw["title"] as? String ?? "", hint: raw["hint"] as? String ?? "",
+        Group(id: raw["id"] as? String ?? "", title: raw["title"] as? String ?? "", icon: raw["icon"] as? String ?? "", hint: raw["hint"] as? String ?? "",
               items: list(raw["items"]).map(item), clear: choice(raw["clear"]))
     }
 

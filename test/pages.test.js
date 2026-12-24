@@ -14,7 +14,7 @@ test('no page of the panel has more than nine things, because that is what fits,
 test('the hints are short enough for two lines next to a button', () => {
   for (const lang of ['en', 'sl']) {
     const cat = create({ world: desk(), seed: 3, lang });
-    for (const { id, hint } of cat.panel().tabs) assert.ok(hint.length <= 82, `${lang} ${id}: ${hint.length}`);
+    for (const { id, hint } of cat.panel().tabs) assert.ok(hint.length <= 60, `${lang} ${id}: ${hint.length}`);
   }
 });
 

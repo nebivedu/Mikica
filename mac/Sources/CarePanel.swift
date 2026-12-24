@@ -23,12 +23,14 @@ final class CarePanel: NSObject {
     private var monitor: Any?
     private var pictures: [String: CGImage] = [:]
     private var checkedAt = 0.0
+    private var out = Set<String>() // beads that were already there and need not pop up again
 
     static let size = NSSize(width: 488, height: 440)
     static let corner: CGFloat = 26
     /// Where the pages are, below her portrait and right of their names.
     private static let body = NSRect(x: 148, y: 106, width: 328, height: 322)
     private static let foot: CGFloat = 278 // from the top of a page
+    private static let reach: CGFloat = 11 // how far a bead lies over the corner of its picture
     private static let symbols = ["feed": "fork.knife", "play": "tennisball.fill", "place": "bed.double.fill", "climb": "macwindow",
                                   "decor": "leaf.fill", "ask": "bubble.left.fill", "settings": "slider.horizontal.3"]
 
@@ -37,7 +39,7 @@ final class CarePanel: NSObject {
     init(_ links: Links) {
         self.links = links
         page.wantsLayer = true
-        page.layer?.backgroundColor = Paint.paper.withAlphaComponent(0.36).cgColor // words stay readable over any wallpaper
+        page.layer?.backgroundColor = Paint.veil.cgColor
         page.layer?.cornerRadius = CarePanel.corner
         window = Glass.window(page, corner: CarePanel.corner)
         super.init()
@@ -113,9 +115,12 @@ final class CarePanel: NSObject {
             line.frame = NSRect(x: 12, y: CarePanel.body.minY + CGFloat(n) * 39, width: 124, height: 36)
             page.addSubview(line)
         }
-        let body = TopView(frame: CarePanel.body)
+        let reach = CarePanel.reach, full = CarePanel.body // the page is larger than its pictures, because nothing outside of it could be clicked
+        let body = TopView(frame: NSRect(x: full.minX - reach, y: full.minY - reach, width: full.width + reach, height: full.height + reach))
+        body.setBoundsOrigin(NSPoint(x: -reach, y: -reach))
         if let group = care.tabs.first(where: { $0.id == chosen }) { fill(body, with: group, undo: care.undo) } else { fillSettings(body, care) }
         page.addSubview(body)
+        out = Set(care.tabs.flatMap { $0.items.compactMap { $0.away?.id } })
         if let focused, let same = find(focused, in: page) { window.makeFirstResponder(same) }
     }
 
@@ -165,10 +170,10 @@ final class CarePanel: NSObject {
         mood.frame = NSRect(x: 126 + name.frame.width, y: 18, width: max(0, hide.frame.minX - 130 - name.frame.width), height: 18)
         [name, mood, hide, mute].forEach { head.addSubview($0) }
         for (n, need) in care.needs.enumerated() {
-            let (x, y) = (124 + CGFloat(n % 2) * 182, 52 + CGFloat(n / 2) * 22)
+            let (x, y) = (124 + CGFloat(n % 2) * 164, 52 + CGFloat(n / 2) * 22)
             let title = label(need.title, 12, need.low ? Paint.low : Paint.soft, need.low ? .semibold : .regular)
-            let row = HeartsView(frame: NSRect(x: x + 88, y: y + 1, width: 75, height: 14))
-            title.frame = NSRect(x: x - 2, y: y, width: 88, height: 16)
+            let row = HeartsView(frame: NSRect(x: x + 62, y: y + 1, width: 75, height: 14))
+            title.frame = NSRect(x: x - 2, y: y, width: 62, height: 16)
             row.hearts = need.hearts.compactMap { image($0) }
             row.setAccessibilityElement(true)
             row.setAccessibilityRole(.staticText)
@@ -195,10 +200,11 @@ final class CarePanel: NSObject {
             let less = MinusButton(title: away.title, target: self, action: #selector(pick(_:)))
             less.identifier = NSUserInterfaceItemIdentifier(away.id)
             less.toolTip = away.title
-            less.frame = NSRect(x: tile.frame.minX - 11, y: tile.frame.minY - 11, width: MinusButton.side, height: MinusButton.side)
+            less.frame = NSRect(x: tile.frame.minX - CarePanel.reach, y: tile.frame.minY - CarePanel.reach, width: MinusButton.side, height: MinusButton.side)
             view.addSubview(less)
+            if !out.contains(away.id) { less.popUp() }
         }
-        var right = view.bounds.width + 2
+        var right = CarePanel.body.width + 2
         if let clear = group.clear {
             let button = glass(clear)
             right -= button.frame.width
@@ -206,7 +212,7 @@ final class CarePanel: NSObject {
             view.addSubview(button)
         }
         if let undo {
-            view.addSubview(toast(undo, at: NSPoint(x: 0, y: CarePanel.foot + 4)))
+            view.addSubview(toast(undo, at: NSPoint(x: 0, y: CarePanel.foot + 4), room: right - 4))
         } else if !group.hint.isEmpty {
             let hint = NSTextField(wrappingLabelWithString: group.hint)
             hint.font = .systemFont(ofSize: 12)
@@ -218,10 +224,10 @@ final class CarePanel: NSObject {
     }
 
     /// What was just put away, and how to get it back.
-    private func toast(_ undo: Care.Choice, at place: NSPoint) -> NSView {
+    private func toast(_ undo: Care.Choice, at place: NSPoint = .zero, room: CGFloat = CarePanel.body.width) -> NSView {
         let words = label(undo.text, 12, .white), button = glass(undo)
         words.sizeToFit()
-        let wide = min(words.frame.width, 150)
+        let wide = min(ceil(words.frame.width), room - button.frame.width - 24)
         let toast = TopView(frame: NSRect(x: place.x, y: place.y, width: wide + button.frame.width + 24, height: 36))
         toast.wantsLayer = true
         toast.layer?.backgroundColor = Paint.ink.withAlphaComponent(0.84).cgColor
@@ -234,44 +240,38 @@ final class CarePanel: NSObject {
     }
 
     private func fillSettings(_ view: NSView, _ care: Care) {
-        let wide = view.bounds.width
+        let wide = CarePanel.body.width
         var y: CGFloat = 0
         for row in care.rows {
             let title = label(row.title, 12, Paint.soft)
             title.frame = NSRect(x: 0, y: y, width: wide, height: 16)
-            let choice = NSSegmentedControl(labels: row.items.map(\.title), trackingMode: .selectOne, target: self, action: #selector(set(_:)))
-            choice.identifier = NSUserInterfaceItemIdentifier(row.items.map(\.id).joined(separator: " "))
-            choice.segmentDistribution = .fillEqually
-            choice.font = .systemFont(ofSize: 12)
-            choice.selectedSegment = row.items.firstIndex { $0.checked } ?? -1
-            choice.setAccessibilityLabel(row.title)
-            choice.frame = NSRect(x: 0, y: y + 17, width: wide, height: 24)
+            let choice = ChoiceRow(row.items, name: row.title, wide: wide, target: self, action: #selector(pick(_:)))
+            choice.setFrameOrigin(NSPoint(x: 0, y: y + 17))
             [title, choice].forEach { view.addSubview($0) }
-            y += 47
+            y += 48
         }
         y += 2
         for item in care.switches {
-            let title = label(item.title, 13, Paint.ink), lever = NSSwitch()
-            lever.controlSize = .small
-            lever.target = self
-            lever.action = #selector(pick(_:))
+            let title = label(item.title, 13, Paint.ink), lever = Lever(title: item.title, target: self, action: #selector(pick(_:)))
             lever.identifier = NSUserInterfaceItemIdentifier(item.id)
-            lever.state = links.isOn(item) ? .on : .off
-            lever.setAccessibilityLabel(item.title)
-            lever.sizeToFit()
+            lever.isOn = links.isOn(item)
+            lever.setAccessibilityRole(.checkBox)
+            lever.setAccessibilitySubrole(.switch)
+            lever.setAccessibilityValue(lever.isOn ? 1 : 0)
+            lever.setFrameSize(Lever.size)
             title.frame = NSRect(x: 0, y: y + 4, width: wide - 50, height: 18)
             lever.setFrameOrigin(NSPoint(x: wide - lever.frame.width, y: y + ((26 - lever.frame.height) / 2).rounded()))
             [title, lever].forEach { view.addSubview($0) }
             y += 28
         }
-        flow(care.actions.map { $0.text.isEmpty ? glass($0) : toast($0, at: .zero) }, in: view, from: y + 6)
+        flow(care.actions.map { $0.text.isEmpty ? glass($0) : toast($0) }, in: view, from: y + 6)
     }
 
     /// One after the other, and in a new line when there is no more room.
     private func flow(_ pieces: [NSView], in view: NSView, from top: CGFloat) {
         var place = NSPoint(x: -2, y: top)
         for piece in pieces {
-            if place.x > 0, place.x + piece.frame.width > view.bounds.width + 2 { place = NSPoint(x: -2, y: place.y + 36) }
+            if place.x > 0, place.x + piece.frame.width > CarePanel.body.width + 2 { place = NSPoint(x: -2, y: place.y + 36) }
             piece.setFrameOrigin(place)
             view.addSubview(piece)
             place.x += piece.frame.width + 3
@@ -289,13 +289,6 @@ final class CarePanel: NSObject {
         guard let id = control.identifier?.rawValue else { return }
         links.choose(id)
         if (control as? Tile)?.item?.hand == true { close() } else { again() }
-    }
-
-    @objc private func set(_ choice: NSSegmentedControl) {
-        let ids = (choice.identifier?.rawValue ?? "").split(separator: " ")
-        guard ids.indices.contains(choice.selectedSegment) else { return }
-        links.choose(String(ids[choice.selectedSegment]))
-        again()
     }
 
     /// The script answers at its next step.
@@ -321,10 +314,30 @@ final class CarePanel: NSObject {
     func test(page id: String) -> [String] {
         turn(to: id)
         guard let body = page.subviews.last, !body.subviews.isEmpty else { return ["\(id) is empty"] }
-        let whole = page.bounds
-        return body.subviews.flatMap { view -> [String] in
+        var wrong: [String] = []
+        for view in body.subviews {
             let name = view.identifier?.rawValue ?? String(describing: type(of: view)), box = page.convert(view.bounds, from: view)
-            return (whole.contains(box) ? [] : ["\(name) reaches out of the panel"]) + ((view as? Tile).map { $0.picture == nil } == true ? ["\(name) has no picture"] : [])
+            if !page.bounds.contains(box) { wrong.append("\(name) reaches out of the panel") }
+            if let tile = view as? Tile, tile.picture == nil { wrong.append("\(name) has no picture") }
+            if let bead = view as? MinusButton, !canBeHit(bead) { wrong.append("\(name) cannot be clicked everywhere") }
         }
+        for view in all(in: page) {
+            if let words = view as? NSTextField, isCut(words) { wrong.append("\(words.stringValue) is cut off on \(id)") }
+        }
+        return wrong
+    }
+
+    private func all(in view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + all(in: $0) } }
+
+    /// Whether a click on every edge of the bead arrives at it.
+    private func canBeHit(_ bead: MinusButton) -> Bool {
+        guard let above = page.superview else { return false }
+        let around: [NSPoint] = [NSPoint(x: 0, y: 0), NSPoint(x: -10, y: 0), NSPoint(x: 10, y: 0), NSPoint(x: 0, y: -10), NSPoint(x: 0, y: 10), NSPoint(x: -7, y: -7), NSPoint(x: 7, y: 7)]
+        return around.allSatisfy { page.hitTest(bead.convert(NSPoint(x: bead.bounds.midX + $0.x, y: bead.bounds.midY + $0.y), to: above)) === bead }
+    }
+
+    private func isCut(_ words: NSTextField) -> Bool {
+        let room = words.sizeThatFits(NSSize(width: words.cell?.wraps == true ? words.frame.width : 10_000, height: 10_000))
+        return room.width > words.frame.width + 1 || room.height > words.frame.height + 1
     }
 }

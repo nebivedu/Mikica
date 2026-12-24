@@ -59,7 +59,7 @@ function createPanel({ cat, picture, isHidden, choose, take }) {
   function tile({ id, title, art, checked, drag, hand, count, away }) {
     const slot = make('div', 'slot'), node = button('tile', undefined, id, () => { if (!node.pulled) pick(id, hand); node.pulled = false; });
     const frame = make('span');
-    frame.append(picture(art, 78, 54));
+    frame.append(picture(art, 78, 50));
     node.append(frame, make('b', '', title));
     if (checked || count) node.classList.add('out');
     if (checked) node.setAttribute('aria-pressed', 'true');

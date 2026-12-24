@@ -12,7 +12,7 @@ final class Welcome: NSObject {
         let high = 58 + CGFloat(welcome.lines.count) * 54 + 52
         let page = TopView(frame: NSRect(x: 0, y: 0, width: Welcome.wide, height: high))
         page.wantsLayer = true
-        page.layer?.backgroundColor = Paint.paper.withAlphaComponent(0.36).cgColor
+        page.layer?.backgroundColor = Paint.veil.cgColor
         page.layer?.cornerRadius = CarePanel.corner
         let title = NSTextField(labelWithString: welcome.title)
         title.font = .systemFont(ofSize: 16, weight: .semibold)

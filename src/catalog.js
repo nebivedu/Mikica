@@ -46,4 +46,7 @@ export const IN_AIR = 'air';
 export const COURSE = Object.freeze(['steps', 'scratcher', 'shelf', 'bridge', 'hammock', 'tunnel', 'hoop', 'tree', 'tower', 'house', 'post', 'parcel', 'books']);
 export const MOST = 6; // of one kind
 export const MOST_PIECES = 12; // of one kind that can be connected
-export const ALL = 32;
+export const PORTIONS = 3; // of one food that may stand around
+export const ALL = 32; // that last
+/** How many of a kind there may be at once. */
+export const roomForKind = (kind) => (isFixed(kind) ? MOST_PIECES : Object.hasOwn(TOPS, kind) ? MOST : CATALOG.feed.includes(kind) ? PORTIONS : 1);

@@ -53,7 +53,8 @@ function dangleFrom(state, { world }) {
   const { cat } = state, size = sizeOf(state), toy = propOf(state, cat.clasp);
   const [vx, vy] = [clamp((toy?.vx ?? 0) * 0.3, -160 * size, 160 * size), 0];
   const stands = toy && toy.y + HANG_DROP * size >= world.floor;
-  if (!toy?.held || stands || Math.hypot(toy.vx, toy.vy) > TORN * size) return setMotion(withCat(letsGo(state), { vx, vy }), 'drop');
+  const outside = toy && (toy.x < 0 || toy.x > world.w); // carried on to another screen
+  if (!toy?.held || stands || outside || Math.hypot(toy.vx, toy.vy) > TORN * size) return setMotion(withCat(letsGo(state), { vx, vy }), 'drop');
   return withCat(state, { x: toy.x - cat.facing * PAW * size, y: toy.y });
 }
 

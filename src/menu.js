@@ -66,7 +66,7 @@ const welcomeOf = ({ settings }, { hello }) => (settings.met ? null : {
 /** What was put away last, as long as it can be brought back. */
 function undoOf(state, words) {
   const bin = binOf(state);
-  return bin && { id: 'undo', title: words.undo, text: bin.what === 'all' ? words.allGone : words.gone(words[bin.what] ?? '') };
+  return bin && { id: 'undo', title: words.undo, all: bin.what === 'all', text: { all: words.allGone, page: words.pageGone }[bin.what] ?? words.gone(words[bin.what] ?? '') };
 }
 
 /** One page of pictures. Everything that is out has a number and can be put away. */
@@ -94,7 +94,7 @@ export function panelOf(state) {
       title: words.settings, rows: settingsOf(state).map(({ name, items }) => ({ title: words[name], items })),
       switches: [{ id: 'grab', title: words.grab, checked: settings.grab }, { id: 'app.login', title: words.login }],
       actions: [
-        undo?.text === words.allGone ? undo : { id: 'clear.all', title: words.clearAll }, { id: 'app.notes', title: words.notes }, { id: 'app.sounds', title: words.sounds }, { id: 'app.quit', title: words.quit },
+        undo?.all ? undo : { id: 'clear.all', title: words.clearAll }, { id: 'app.notes', title: words.notes }, { id: 'app.sounds', title: words.sounds }, { id: 'app.quit', title: words.quit },
       ],
     },
   };

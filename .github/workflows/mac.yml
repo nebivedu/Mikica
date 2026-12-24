@@ -32,8 +32,9 @@ jobs:
       - name: Live on the desktop for a while
         run: |
           mkdir -p shots
+          defaults write com.apple.universalaccess reduceTransparency -bool false || true # test Macs show no glass by default
           echo "Something to sit on" > "$RUNNER_TEMP/note.txt" && open -a TextEdit "$RUNNER_TEMP/note.txt" || true
-          open -n dist/Mikica.app --args --do place.cushion,app.panel,app.page.place,app.page.settings,app.hide,place.towel,ask.course
+          open -n dist/Mikica.app --args --do place.cushion,app.panel,app.page.place,app.page.settings,app.hide,place.towel,ask.course,ask.course,ask.course
           sleep 4
           pid=$(pgrep -x Mikica)
           seconds() { ps -o cputime= -p "$pid" | awk -F'[:.]' '{ print $1 * 60 + $2 + $3 / 100 }'; }
@@ -83,5 +84,5 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Mikica-macos-15
+          name: Mikica-macos-26 # with Liquid Glass; it also runs on macOS 13 and later
       - run: gh release create "$TAG" dist/Mikica.zip --verify-tag --title "Mikica $TAG" --notes "" || gh release upload "$TAG" dist/Mikica.zip --clobber

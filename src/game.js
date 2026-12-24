@@ -12,7 +12,7 @@ import { MARGIN, MOVES, moveCat } from './moves.js';
 import { ACTS, interrupt } from './acts.js';
 import { moveBits, moveProps, snooze } from './props.js';
 import { feelStrokes, handle, headAtPoint, trackCursor } from './touch.js';
-import { nextIdea } from './ideas.js';
+import { makeWay, nextIdea } from './ideas.js';
 import { greetPlan, stay } from './plans.js';
 
 const STEPS = { ...MOVES, ...ACTS };
@@ -31,7 +31,7 @@ function comeIn(state, { world }) {
 
 /** Runs the current step of her plan; short ones may finish several in one go. */
 function act(state, tools) {
-  let now = comeIn(state, tools);
+  let now = makeWay(comeIn(state, tools), tools);
   for (let n = 0; n < 8; n++) {
     if (!now.plan.length) {
       if (now.grip?.what === 'cat' && now.grip.moved) return now;

@@ -61,12 +61,24 @@ function sleepiness(state, { world, calm }) {
   return tired + (isNight(world.hour) ? 3 : 0) + (world.away > NOBODY ? 25 : 0) + (calm ? 0.2 : 0);
 }
 
-/** As long as she is tired; at night or when nobody is there as long as she likes. Never on the title bar of a window, where she would be in the way. */
+/** As long as she is tired; at night or when nobody is there as long as she likes. */
 function sleepPlan(state, tools) {
   const { dice, world } = tools, long = dice.between(180, 600), free = isNight(world.hour) || world.away > NOBODY;
-  const secs = free ? long : Math.min(long, DOZE + (1 - state.needs.energy) * REST), bed = bedOf(state, tools);
+  return restPlan(state, tools, free ? long : Math.min(long, DOZE + (1 - state.needs.energy) * REST));
+}
+
+/** Goes to sleep in her bed, else where she is, but never on the title bar of a window, where she would be in the way. */
+export function restPlan(state, tools, secs) {
+  const bed = bedOf(state, tools);
   if (bed) return bedPlan(state, bed, tools, secs);
   return hereOf(state, tools)?.sunk ? [...toFloor(state, tools, state.cat.x), ...napPlan(withCat(state, { on: FLOOR }), tools, secs)] : napPlan(state, tools, secs);
+}
+
+/** When a window grows up to the menu bar under her while she sleeps, she goes on sleeping somewhere else. */
+export function makeWay(state, tools) {
+  if (state.cat.motion !== 'sleep' || !hereOf(state, tools)?.sunk || bedOf(state, tools)?.on === state.cat.on) return state;
+  const secs = Math.max(DOZE, (state.plan[0]?.secs ?? 0) - state.stepT);
+  return { ...state, plan: restPlan(state, tools, secs), stepT: 0, memo: null };
 }
 
 /** On a title bar she keeps away from the buttons of the window. */
@@ -113,7 +125,7 @@ export function nextIdea(state, tools) {
   const prey = state.props.find((p) => PREY.includes(p.kind) && !p.hidden && dice.chance(state.needs.energy <= 0.15 ? 0.2 * p.interest : p.held && state.cursor.still < WAVED ? 0.98 : 0.95 * p.interest));
   if (prey) return { name: 'hunt', plan: huntPlan(state, prey, tools) };
   const box = state.props.find((p) => p.kind === 'box' && canReach(state, p, tools));
-  if (box && (box.t < NEW_BOX || dice.chance(state.recent.includes('box') ? 0.08 : 0.6))) return { name: 'box', plan: boxPlan(state, box, tools) };
+  if (box && ((box.t < NEW_BOX && !state.recent.includes('box')) || dice.chance(state.recent.includes('box') ? 0.08 : 0.6))) return { name: 'box', plan: boxPlan(state, box, tools) };
   const towel = state.props.find((p) => p.kind === 'towel' && canReach(state, p, tools));
   if (towel && dice.chance(state.recent.includes('towel') ? TOWEL_FIRST_AGAIN : TOWEL_FIRST)) return { name: 'towel', plan: cosyPlan(state, towel, tools, dice.between(90, 300)) };
   const idea = dice.weighted(IDEAS.map((item) => ({

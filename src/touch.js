@@ -2,8 +2,8 @@ import { clamp } from './raster.js';
 import { ALL, COURSE, highOf, IN_AIR, isFixed, lasts, offers, PIECES, PORTIONS, roomForKind, TOPS } from './catalog.js';
 import { jointFor, jointNear, roomFor } from './joints.js';
 import { addBit, addProp, bodyPoint, dropProp, LOUDNESS, need, play, propOf, setProp, SIZES, sizeOf, VOICES, withCat } from './state.js';
-import { bedPlan, coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, napPlan, stay, stayIn, zoomies } from './plans.js';
-import { bedOf } from './ideas.js';
+import { coursePlan, effect, FOOD, FIRST_COURSE, giftPlan, greetPlan, HELD, stay, stayIn, zoomies } from './plans.js';
+import { bedOf, restPlan } from './ideas.js';
 import { hearts, interrupt } from './acts.js';
 import { bringBackLast, clearAway, takeAway } from './tidy.js';
 import { letGoAt, MOUSE_FUEL } from './props.js';
@@ -56,7 +56,11 @@ function letHeldGo(state, how) {
 const withAdvice = (state) => (state.settings.drops ? state : { ...state, card: { text: WORDS[state.settings.lang].putDown, until: state.clock + ADVICE } });
 
 /** The edge she is held to, even if the hand is a little too low; right below the menu bar it can hardly be high enough. */
-const edgeUnder = (state, surfaces) => surfaces.find((s) => s.id !== FLOOR && state.cat.y > s.y && state.cat.y - s.y < (s.low ? SNAP_LOW : SNAP) * sizeOf(state) && state.cat.x >= s.x0 && state.cat.x <= s.x1);
+function edgeUnder(state, surfaces) {
+  const { x, y } = state.cat, off = (s) => Math.abs(y - s.y), size = sizeOf(state);
+  const [near] = surfaces.filter((s) => s.id !== FLOOR && x >= s.x0 && x <= s.x1 && off(s) < (s.low ? SNAP_LOW : SNAP) * size).sort((a, b) => off(a) - off(b));
+  return near && y > near.y ? near : undefined;
+}
 
 function letGo(state, tools) {
   const { grip, cursor } = state, free = { ...state, grip: null };
@@ -114,7 +118,7 @@ function tapProp(state, prop, { dice }) {
   if (prop.kind === 'rose' || prop.kind === 'leaf') return hearts(dropProp(need(state, { love: 0.03 }), prop.id), dice, 4);
   if (prop.kind === 'yarn') return setProp(state, prop.id, { vx: away * 190 * size, vy: -120 * size, on: null, interest: 1 });
   if (prop.kind === 'mouse') return play(setProp(state, prop.id, { fuel: MOUSE_FUEL, heading: away, interest: 1 }), 'squeak', 0.5);
-  if (isFixed(prop.kind)) return state;
+  if (isFixed(prop.kind) || (['inBox', 'den'].includes(state.plan[0]?.do) && state.plan[0].id === prop.id)) return state; // not while she is in it
   if (lasts(prop.kind) || FOOD[prop.kind]) return setProp(state, prop.id, { vy: -70 * size, on: null }); // a little hop
   return state;
 }
@@ -282,10 +286,7 @@ function take(state, { id, x, y }, tools) {
 const ASK = {
   come: (state, tools) => greetPlan(state, state.cursor.x, tools),
   sit: () => [stay('sit', 6, { face: 'cursor' }), stay('front', 19)],
-  sleep: (state, tools) => {
-    const bed = bedOf(state, tools);
-    return bed ? [stay('yawn', 2), ...bedPlan(state, bed, tools, 900)] : napPlan(state, tools, 900);
-  },
+  sleep: (state, tools) => [...(bedOf(state, tools) ? [stay('yawn', 2)] : []), ...restPlan(state, tools, 900)],
   belly: () => [stay('flop', 1), stay('roll', 1.6), stay('belly', 9), stay('flop', 3)],
   zoomies: (state, tools) => zoomies(state, tools, 6),
   speak: () => [effect('meow'), stay('meow', 0.9, { face: 'cursor' }), stay('sit', 2, { face: 'cursor' })],

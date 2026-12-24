@@ -51,7 +51,7 @@ enum Glass {
         let window = CareWindow(contentRect: content.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.hasShadow = true
+        window.hasShadow = !isLiquid // the shadow of a window is square behind Liquid Glass, which has a rim of its own
         window.level = .statusBar
         window.hidesOnDeactivate = false
         window.isReleasedWhenClosed = false

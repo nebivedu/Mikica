@@ -65,6 +65,16 @@ test('before she lies down she walks her circle: her paws do not slide, and she 
   assert.ok(looked > 10 && slid / looked < 8, `paws on the ground slide ${(slid / looked).toFixed(1)} dots a second`);
 });
 
+test('at the side of the screen and at the end of a ledge there is room for her circle too', () => {
+  for (const x of [24, 27, 1416]) for (const facing of [-1, 1]) {
+    const later = live(placed({ x, facing }), 14, { world: far, events: choose('ask.sleep') });
+    assert.equal(later.cat.motion, 'sleep', `from ${x} she is still busy with ${later.cat.motion}`);
+  }
+  const windows = [box({ id: 'front', x: 500, y: 300, w: 400, h: 400 }), box({ x: 100, y: 500, w: 600, h: 200 })], world = desk({ windows, cursor: far.cursor });
+  const later = live(doing(placed({ x: 494, y: 500, on: 'w', facing: 1 }), { do: 'circle', secs: 1.86 }, stay('loaf', 9)), 4, { world });
+  assert.equal(later.cat.on, 'w', 'she walks off the ledge');
+});
+
 test('on her back nothing goes through the floor and her eyes stay in her head', () => {
   for (const motion of ['belly', 'kick', 'bellyRub', 'roll', 'flop']) {
     film(doing(placed({ motion }), stay(motion, 20)), 5).slice(25).forEach((s, n) => {

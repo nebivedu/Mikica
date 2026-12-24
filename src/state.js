@@ -79,9 +79,11 @@ export function createState({ seed = 1, saved, now, lang, world, notes = [] }) {
   return bringBack(born, known.things, world);
 }
 
+const LONG_KNOWN = 60; // seconds; after a restart nothing is new to her
+
 /** Her things come back a hair above where they stood and settle on whatever is there now; pieces hang on what they hung on. */
 function bringBack(state, things, world) {
-  const back = things.reduce((next, { kind, x, y, high }) => addProp(next, kind, clamp(x, 0, world.w), isFixed(kind) ? y : clamp(y, world.top + 20, world.floor) - 2, isFixed(kind) ? { on: IN_AIR, high } : {}), state);
+  const back = things.reduce((next, { kind, x, y, high }) => addProp(next, kind, clamp(x, 0, world.w), isFixed(kind) ? y : clamp(y, world.top + 20, world.floor) - 2, isFixed(kind) ? { on: IN_AIR, high } : { t: LONG_KNOWN }), state);
   const ids = new Map(things.map(({ n }, at) => [n, back.props[at].id]));
   return things.reduce((next, { tie, tied }, at) => tieAgain(next, back.props[at].id, tie && !onWindow(tie) ? { ...tie, to: ids.get(tie.to) } : tie, tied, world), back);
 }

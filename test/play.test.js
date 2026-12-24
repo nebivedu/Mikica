@@ -110,20 +110,6 @@ test('put down on a small window she does not jump up to the big one behind it',
   }
 });
 
-test('while somebody types her steps and thuds are quieter', () => {
-  const loudest = (still) => {
-    const cat = create({ world: desk({ away: 0 }), seed: 4 }); let most = 0;
-    for (let n = 0; n < 60 / DT; n++) {
-      const moving = still ? 0 : 8 * Math.sin(n / 3);
-      if (n === 1200) cat.choose('feed.kibble');
-      for (const { name, volume } of cat.tick({ ...desk({ away: 0 }), cursor: { x: 700 + moving, y: 100 } }, DT).sounds) if (n > 1200 && !/^(meow|chirp|mrrp)/.test(name)) most = Math.max(most, volume); // her voice stays as it is
-    }
-    return most;
-  };
-  const [typing, there] = [loudest(true), loudest(false)];
-  assert.ok(there > 0.1 && typing < there * 0.6, `typing ${typing.toFixed(2)}, else ${there.toFixed(2)}`);
-});
-
 test('after a night without her she says hello when the app starts again', () => {
   const now = 1.7e9, saved = writeSaved(placed(), now - 14 * HOUR); // seconds
   const back = createState({ seed: 5, saved, now, world: desk({ away: 0 }) });

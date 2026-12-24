@@ -13,13 +13,13 @@ export const effect = (what, more = {}) => ({ do: 'effect', what, ...more });
 const go = (x, pace = 'walk', more = {}) => ({ do: 'go', x, pace, ...more });
 const chase = (id, gap, pace, more = {}) => ({ do: 'go', follow: id, gap, pace, ...more });
 
-/** What each food gives her; bites is how long it lasts, joy how much she loves it. */
+/** What each food gives her; bites is how long it lasts, joy how much she loves it, says what she says while she eats it. */
 export const FOOD = Object.freeze({
-  fish: { gain: 0.32, joy: 0.12, bites: 6, sound: 'munch' },
-  chicken: { gain: 0.34, joy: 0.1, bites: 6, sound: 'munch' },
-  shrimp: { gain: 0.16, joy: 0.14, bites: 4, sound: 'munch' },
-  kibble: { gain: 0.4, joy: 0.04, bites: 7, sound: 'crunch', bowl: true },
-  water: { gain: 0.02, joy: 0.03, bites: 9, sound: 'lap', bowl: true },
+  fish: { gain: 0.32, joy: 0.12, bites: 6, says: 'munch' },
+  chicken: { gain: 0.34, joy: 0.1, bites: 6, says: 'munch' },
+  shrimp: { gain: 0.16, joy: 0.14, bites: 4, says: 'munch' },
+  kibble: { gain: 0.4, joy: 0.04, bites: 7, says: 'crunch', bowl: true },
+  water: { gain: 0.02, joy: 0.03, bites: 9, says: 'slurp', bowl: true },
 });
 export const HELD = Object.freeze(['laser', 'feather', 'churu']); // follow the cursor
 export const PREY = Object.freeze(['yarn', 'mouse', 'laser', 'feather', 'butterfly']);
@@ -44,7 +44,7 @@ export function eatPlan(state, food, tools) {
   const near = [...reach(state, tools, food, 'trot'), chase(food.id, FOOD[food.kind].bowl ? 24 : 27, state.needs.food < 0.5 ? 'run' : 'trot')];
   const lately = state.meals.filter((at) => state.clock - at < DIGESTING).length;
   if (state.needs.food >= FULL && lately >= ENOUGH_MEALS && food.kind !== 'water') {
-    return [...near, stay('sniff', 1.1, { face: food.id }), effect('bit', { kind: 'puzzled' }), stay('swipe', 1.6, { face: food.id }),
+    return [...near, stay('sniff', 1.1, { face: food.id }), effect('say', { topic: 'refuse' }), stay('swipe', 1.6, { face: food.id }),
       effect('refuse', { id: food.id }), go(state.cat.x)];
   }
   return [...near, stay('sniff', 0.5, { face: food.id }), { do: 'eat', id: food.id }, effect('fed', { kind: food.kind }), stay('lickLips', 1.8), ...washPlan(tools, 1)];
@@ -153,14 +153,14 @@ function upAndOver(state, thing, tools, pace) {
   }, { now: state, steps: [] }).steps;
 }
 
-const clawAt = (state, thing, tools, pace, secs) => [...reach(state, tools, thing, pace), chase(thing.id, 19, pace), stay('claw', secs, { face: thing.id, sound: 'claw' })];
+const clawAt = (state, thing, tools, pace, secs) => [...reach(state, tools, thing, pace), chase(thing.id, 19, pace), stay('claw', secs, { face: thing.id })];
 
 /** Sharpens her claws on a scratcher, standing before it or hanging on it, and climbs up when something is above it. */
 function scratcherPlan(state, mat, tools, pace, secs) {
   const climb = tools.climbs.find(({ id }) => id === mat.id), size = sizeOf(state), foot = climb && footOf(climb, tools.surfaces, size);
   if (!foot) return [stay('sit', 1)];
   const stands = foot.y - mat.y < 34 * size, up = climb.to !== null;
-  return [...routeTo(state, tools, foot.id, climb.at, pace), ...(stands ? [go(climb.edge + climb.side * 14 * size, pace), { do: 'face', x: climb.edge }, stay('claw', secs, { sound: 'claw' })] : []),
+  return [...routeTo(state, tools, foot.id, climb.at, pace), ...(stands ? [go(climb.edge + climb.side * 14 * size, pace), { do: 'face', x: climb.edge }, stay('claw', secs)] : []),
     ...(up || !stands ? climbUpon(climb, pace, { claw: stands ? 0 : secs }) : []), ...(up || stands ? [] : [stay('land', 0.36)]), ...(pace === 'run' ? [] : up ? [stay('front', 4), stay('sit', tools.dice.between(4, 12))] : [stay('shake', 0.9)])];
 }
 
@@ -179,7 +179,7 @@ export function coursePlan(state) {
   const pieces = state.props.filter((prop) => COURSE.includes(prop.kind)).sort((a, b) => a.x - b.x);
   const back = pieces.length > 1 && Math.abs(pieces.at(-1).x - state.cat.x) < Math.abs(pieces[0].x - state.cat.x);
   const ids = (back ? pieces.toReversed() : pieces).map(({ id }) => id);
-  return [...(ids.length ? [{ do: 'course', ids }] : []), effect('hearts', { count: 4 }), effect('say', { sound: 'chirp' }), stay('front', 5)];
+  return [...(ids.length ? [{ do: 'course', ids }] : []), effect('hearts', { count: 4 }), effect('say', { topic: 'proud' }), stay('front', 5)];
 }
 
 /** What she does with the things that stand around. */
@@ -196,11 +196,11 @@ const ENJOY = {
   hoop: (state, thing, tools) => through(state, thing, tools, 'trot'),
   cushion: (state, thing, tools) => cosyPlan(state, thing, tools, tools.dice.between(60, 240)),
   tree(state, thing, tools) {
-    if (tools.dice.chance(0.55)) return [...reach(state, tools, thing, 'trot'), chase(thing.id, 19, 'trot'), stay('claw', tools.dice.between(2.5, 4.5), { face: thing.id, sound: 'claw' }), stay('shake', 0.9)];
+    if (tools.dice.chance(0.55)) return [...reach(state, tools, thing, 'trot'), chase(thing.id, 19, 'trot'), stay('claw', tools.dice.between(2.5, 4.5), { face: thing.id }), stay('shake', 0.9)];
     return cosyPlan(state, thing, tools, tools.dice.between(40, 200));
   },
   plant: (state, thing, tools) => [...reach(state, tools, thing, 'walk'), chase(thing.id, 25, 'walk'), stay('sniff', 2.6, { face: thing.id }),
-    ...(tools.dice.chance(0.4) ? [stay('sneeze', 0.72), effect('say', { sound: 'sneeze' }), stay('sneeze', 0.5), stay('shake', 0.9)] : [effect('hearts', { count: 1 }), stay('love', 2.4)])],
+    ...(tools.dice.chance(0.4) ? [stay('sneeze', 0.72), effect('say', { topic: 'sneeze' }), stay('sneeze', 0.5), stay('shake', 0.9)] : [effect('hearts', { count: 1 }), stay('love', 2.4)])],
   fishbowl: (state, thing, tools) => [...reach(state, tools, thing, 'trot'), chase(thing.id, 26, 'sneak'), stay('tailFlick', tools.dice.between(3, 7), { face: thing.id }),
     stay('chatter', 2.2, { face: thing.id }), stay('swipe', 1.5, { face: thing.id }), stay('sit', 3, { face: thing.id })],
   books: (state, thing, tools) => [...routeTo(state, tools, thing.id, thing.x), stay('sit', 1.5), stay('loaf', tools.dice.between(8, 25))],
@@ -213,7 +213,7 @@ export function zoomies(state, tools, laps, pace = 'run') {
   const size = sizeOf(state), swing = 210 * size, here = standingOn(state, tools);
   const wide = here && here.x1 - here.x0 > 260 * size, x = state.cat.x;
   const runs = Array.from({ length: laps }, (_, n) => go(x + (n % 2 ? -1 : 1) * state.cat.facing * swing, pace, { secs: 4 }));
-  return [stay('arch', 0.5), effect('say', { sound: 'chirp' }), ...(wide ? [] : routeTo(state, tools, FLOOR, x)), ...runs, stay('sploot', 5)];
+  return [effect('say', { topic: 'zoom' }), stay('arch', 0.5), ...(wide ? [] : routeTo(state, tools, FLOOR, x)), ...runs, stay('sploot', 5)];
 }
 
 /** Up the side of a window and along its top, then off the other end. */
@@ -238,7 +238,7 @@ export function crazyPlan(state, tools) {
   };
   const x = Math.max(60 * size, Math.min(world.w - 60 * size, state.cat.x));
   return [
-    effect('crazy'), stay('arch', 0.6), effect('say', { sound: 'chirp' }), ...over(state, first), effect('sparks'),
+    effect('crazy'), effect('say', { topic: 'wild' }), stay('arch', 0.6), ...over(state, first), effect('sparks'),
     ...(second ? over(nextTo(state, x, FLOOR), second) : [go(world.w * 0.2, 'crazy', { secs: 3 }), go(world.w * 0.75, 'crazy', { secs: 3 })]),
     { do: 'spin', secs: 1.6 }, effect('sparks'), ...stealPlan(),
     stay('roll', 2.5), stay('sploot', 6), ...washPlan(tools, 1),
@@ -260,9 +260,9 @@ export function giftPlan(state, kind, tools) {
   const { world, dice } = tools, size = sizeOf(state), left = state.cat.x < world.w / 2;
   const goal = Math.max(90 * size, Math.min(world.w - 90 * size, world.cursor.x > 0 ? world.cursor.x : world.w / 2));
   return [
-    ...walkTo(state, tools, left ? -200 * size : world.w + 200 * size, 'trot', { off: true }), stay('stand', dice.between(2, 4)),
+    effect('say', { topic: 'leaving' }), ...walkTo(state, tools, left ? -200 * size : world.w + 200 * size, 'trot', { off: true }), stay('stand', dice.between(2, 4)),
     effect('pickUp', { kind }), go(goal, 'trot', { off: true }), stay('stand', 0.3),
-    effect('putDown'), effect('say', { sound: 'mrrp' }), stay('beg', 3, { face: 'cursor' }), stay('tilt', 4),
+    effect('putDown'), effect('say', { topic: 'gift' }), stay('beg', 3, { face: 'cursor' }), stay('tilt', 4),
   ];
 }
 
@@ -271,17 +271,25 @@ export function cupPlan(state, tools) {
   const right = tools.world.w - ledge.x1 > 30 * size, edge = right ? ledge.x1 : ledge.x0, side = right ? 1 : -1;
   return [
     effect('cup', { x: edge - side * 7 * size, on: ledge.id }), go(edge - side * 30 * size), { do: 'face', x: edge },
-    { do: 'push', side }, stay('lookDown', 1.2), stay('stareAway', 2.6), effect('bit', { kind: 'music' }), stay('groom', 4),
+    { do: 'push', side }, stay('lookDown', 1.2), effect('say', { topic: 'oops' }), stay('stareAway', 2.6), effect('bit', { kind: 'music' }), stay('groom', 4),
   ];
 }
 
-/** Comes to the cursor, also when it is above a window. */
-export function greetPlan(state, x, tools) {
-  const below = surfaceBelow(tools.surfaces, x, state.cursor.y, 130 * sizeOf(state));
-  return [
-    ...routeTo(state, tools, below.id, x, 'run'), go(x, 'run', { gap: 30 }), stay('greet', 0.6, { face: 'cursor' }), effect('meow'), stay('greet', 1),
-    effect('hearts'), stay('rub', 3), stay('love', 2.6, { face: 'cursor' }),
-  ];
+const FROM_HAND = 30, TITLE_BAR = 20; // dots from the cursor at which she stops, and below the top of a window where the hand still means the window
+/** What is under the cursor for her to stand on: a window, however far below the hand it is, or the floor. */
+const underHand = ({ cursor }, { surfaces }, size) => surfaceBelow(surfaces, cursor.x, cursor.y - TITLE_BAR * size, Infinity);
+const wayToHand = (state, tools) => [...routeTo(state, tools, underHand(state, tools, sizeOf(state)).id, state.cursor.x, 'run'), go(state.cursor.x, 'run', { gap: FROM_HAND })];
+const greeting = (hello) => [
+  stay('greet', 0.6, { face: 'cursor' }), effect('say', { topic: hello }), stay('greet', 1), effect('hearts'), stay('rub', 3), stay('love', 2.6, { face: 'cursor' }),
+];
+
+/** Comes to the cursor and says hello. */
+export const greetPlan = (state, tools, hello = 'greet') => [...wayToHand(state, tools), ...greeting(hello)];
+
+/** Called: follows the hand to where it is now, but not for ever, and says hello when she is there. */
+export function followPlan(state, tools, times) {
+  const size = sizeOf(state), { cat, cursor } = state, far = Math.abs(cursor.x - cat.x) > 2.5 * FROM_HAND * size || underHand(state, tools, size).id !== cat.on;
+  return far && times > 0 ? [...wayToHand(state, tools), { do: 'come', times: times - 1 }] : greeting('greet');
 }
 
 /** Just below her mouth, wherever her head is in the current pose. */

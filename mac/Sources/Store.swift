@@ -1,11 +1,10 @@
 import Foundation
 
-/// Files in ~/Library/Application Support/Mikica: how she feels, notes, real meows and a small log.
+/// Files in ~/Library/Application Support/Mikica: how she feels, notes and a small log.
 struct Store {
     let folder: URL
     var state: URL { folder.appendingPathComponent("state.json") }
     var notes: URL { folder.appendingPathComponent("notes.txt") }
-    var sounds: URL { folder.appendingPathComponent("Sounds", isDirectory: true) }
 
     init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first

@@ -1,22 +1,6 @@
-/** Shows the clips: those on the screen play over and over, the one that was tapped is heard. */
+/** Shows the clips: those on the screen play over and over, the one that is tapped starts again. */
 const DOT = 2, quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const clips = [], buffers = new Map(), playing = new Set();
-let audio = null, loud = null, purr = null;
-
-// ---- sound
-async function openAudio() {
-  if (audio) { await audio.resume(); return; }
-  audio = new AudioContext();
-  await Promise.all(Object.entries(SOUNDS).map(async ([name, data]) => buffers.set(name, await audio.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer))));
-}
-function sound(name, volume, loop = false) {
-  if (!audio || !buffers.has(name)) return null;
-  const source = audio.createBufferSource(), gain = audio.createGain();
-  source.buffer = buffers.get(name); source.loop = loop; gain.gain.value = volume;
-  source.connect(gain).connect(audio.destination); source.start();
-  return source;
-}
-function hush() { purr?.stop(); purr = null; }
+const playing = new Set();
 
 // ---- drawing
 function backdrop(context, w, h, floor) {
@@ -125,18 +109,11 @@ function addClip(scene, box) {
   const high = scene.high ?? HIGH, wide = scene.wide ?? high * SHAPE;
   canvas.width = wide; canvas.height = high; canvas.style.aspectRatio = `${wide} / ${high}`;
   if (scene.whole) figure.className = 'whole';
-  button.type = 'button'; button.setAttribute('aria-label', `Play ${scene.title} with sound`);
+  button.type = 'button'; button.setAttribute('aria-label', `Play ${scene.title} from the start`);
   name.textContent = scene.title; words.append(name, scene.text); button.append(canvas); figure.append(button, words); box.append(figure);
-  const clip = { ...createClip(scene, canvas), figure };
-  button.addEventListener('click', async () => {
-    const again = loud !== clip;
-    clips.forEach((other) => other.figure.classList.remove('loud'));
-    hush(); loud = null;
-    if (!again) return;
-    try { await openAudio(); } catch (error) { console.warn('No sound here:', error); }
-    loud = clip; figure.classList.add('loud'); clip.restart(); playing.add(clip);
-  });
-  clips.push(clip); watcher.observe(figure);
+  const clip = createClip(scene, canvas);
+  button.addEventListener('click', () => { clip.restart(); playing.add(clip); });
+  watcher.observe(figure);
   figure.clip = clip;
 }
 /** The first picture comes at once, so that no clip is ever an empty box. */
@@ -146,7 +123,7 @@ function drawOnce(figure) {
   figure.clip.show();
 }
 const watcher = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
-  if (!isIntersecting) { playing.delete(target.clip); if (loud === target.clip) hush(); return; }
+  if (!isIntersecting) { playing.delete(target.clip); return; }
   drawOnce(target);
   if (!quiet) playing.add(target.clip);
 }), { threshold: 0.25 });
@@ -167,13 +144,7 @@ function tick(now) {
   debt = Math.min(debt + (now - last) / 1000, STEP * 2); last = now;
   if (debt >= STEP * 0.95) {
     debt = Math.max(0, debt - STEP);
-    for (const clip of playing) {
-      const frame = clip.show();
-      if (clip !== loud) continue;
-      frame.sounds.forEach(({ name, volume }) => sound(name, volume));
-      if (frame.purr && !purr) purr = sound('purr', frame.purr, true);
-      if (!frame.purr) hush();
-    }
+    for (const clip of playing) clip.show();
   }
   requestAnimationFrame(tick);
 }

@@ -107,19 +107,18 @@ test('she pushes the cup off the edge where the window is now', () => {
   assert.ok(!broken.props.some((prop) => prop.kind === 'cup'));
 });
 
-test('a hungry cat keeps to the chosen voice and stays quiet for somebody who is typing', () => {
+test('a hungry cat asks for food, but not somebody who is typing or not there', () => {
   const meowsIn = (voice, changes) => {
-    let meows = 0;
-    const start = { ...placed(), nextMeow: 0, settings: { size: 'medium', voice, lang: 'en' } };
+    let asked = 0;
+    const start = { ...placed(), nextMeow: 0, cursor: { ...placed().cursor, still: 10 }, settings: { ...placed().settings, voice } };
     let now = start;
     for (let n = 0; n < 2400 / 0.2; n++) {
       now = step({ ...now, needs: { ...now.needs, food: 0.2 } }, desk(changes), [], 0.2);
-      meows += now.sounds.filter(({ name }) => name.startsWith('meow')).length;
+      asked += now.bubble?.topic === 'hungry' && now.bubble.since === now.clock ? 1 : 0;
     }
-    return meows;
+    return asked;
   };
-  const typing = meowsIn('quiet', { away: 1 });
-  assert.ok(typing <= 3, `${typing} meows in 40 minutes`);
+  assert.equal(meowsIn('normal', { away: 1 }), 0, 'somebody is typing');
   assert.equal(meowsIn('normal', { away: 5000, hour: 2 }), 0, 'nobody is there');
   assert.ok(meowsIn('normal', { away: 10 }) >= 3, 'she still asks');
 });

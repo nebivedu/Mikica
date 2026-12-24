@@ -13,7 +13,7 @@ export function readWorld(raw = {}) {
     .filter((box) => box && [box.x, box.y, box.w, box.h].every(Number.isFinite) && box.w > 0 && box.h > 0)
     .map(({ id, x, y, w: wide, h: high }) => ({ id: String(id), x, y, w: wide, h: high }));
   return {
-    w, h, windows,
+    w, h, windows, aside: [], stowed: [], // windows that are put aside, and those of them that stay there, see aside.js
     top: number(raw.top, 0),
     floor: Math.min(h, Math.max(150, number(raw.floor, h))),
     cursor: { x: number(raw.cursor?.x, -1000), y: number(raw.cursor?.y, -1000) },

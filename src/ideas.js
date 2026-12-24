@@ -1,7 +1,7 @@
 import { COURSE, isFixed, TOPS } from './catalog.js';
 import { FLOOR, surfaceUnder, wallsOf } from './world.js';
 import { sizeOf, VOICES, withCat } from './state.js';
-import { DROWSY, HUNGRY, isNight, NOBODY } from './needs.js';
+import { DROWSY, HUNGRY, isNight, isTyping, NOBODY } from './needs.js';
 import {
   bedPlan, boxPlan, catnipPlan, cosyPlan, coursePlan, cupPlan, eatPlan, effect, enjoyPlan, FOOD, giftPlan, huntPlan, lickPlan, napPlan, PREY, scalePlan, stay, walkTo, washPlan, zoomies,
 } from './plans.js';
@@ -45,9 +45,9 @@ const IDEAS = [
   { name: 'enjoy', weight: (s) => (s.props.some((p) => Object.hasOwn(TOPS, p.kind)) ? 3 : 0), plan: (s, t) => { const things = s.props.filter((p) => Object.hasOwn(TOPS, p.kind) && canReach(s, p, t)); return things.length ? enjoyPlan(s, t.dice.pick(things), t) : [stay('sit', 2)]; } },
   { name: 'course', loud: true, weight: (s) => (s.needs.energy > 0.4 && s.props.filter((p) => COURSE.includes(p.kind)).length >= 4 ? 1.2 : 0), plan: (s) => coursePlan(s) },
   { name: 'zoomies', loud: true, weight: (s) => (s.needs.energy > 0.45 ? 0.35 : 0), plan: (s, t) => zoomies(s, t, 3 + Math.floor(t.dice.between(0, 3))) },
-  { name: 'tail', loud: true, weight: (s) => (onFloor(s) ? 0.3 : 0), plan: () => [{ do: 'spin', secs: 2.6 }, effect('bit', { kind: 'puzzled' }), stay('sit', 3)] },
-  { name: 'sneeze', weight: () => 0.2, plan: () => [stay('sneeze', 0.72), effect('say', { sound: 'sneeze' }), stay('sneeze', 0.5), stay('shake', 0.9), stay('sit', 2)] },
-  { name: 'ghost', weight: () => 0.35, plan: () => [effect('bit', { kind: 'alert' }), stay('stareAway', 5)] },
+  { name: 'tail', loud: true, weight: (s) => (onFloor(s) ? 0.3 : 0), plan: () => [{ do: 'spin', secs: 2.6 }, effect('say', { topic: 'puzzled' }), stay('sit', 3)] },
+  { name: 'sneeze', weight: () => 0.2, plan: () => [stay('sneeze', 0.72), effect('say', { topic: 'sneeze' }), stay('sneeze', 0.5), stay('shake', 0.9), stay('sit', 2)] },
+  { name: 'ghost', weight: () => 0.35, plan: () => [effect('say', { topic: 'ghost' }), stay('stareAway', 5)] },
   { name: 'cup', loud: true, weight: (s, t) => (onFloor(s) || s.cat.low || !hasRoom(s, t, 90) || s.props.some((p) => p.kind === 'cup') ? 0 : 1), plan: cupPlan },
   { name: 'loveYou', weight: (s) => 0.8 * s.needs.love, plan: () => [stay('love', 2.6, { face: 'cursor' }), effect('hearts', { count: 1 }), stay('sit', 2)] },
   { name: 'visitor', loud: true, weight: (s, t) => (isNight(t.world.hour) || s.props.some((p) => p.kind === 'butterfly') ? 0 : 0.25), plan: () => [effect('visitor'), stay('sit', 2)] },
@@ -108,7 +108,7 @@ export const bedOf = (state, tools) => ['towel', 'hammock', 'cushion', 'tree'].m
 /** The next thing she does: {name, plan}. Food and toys first, then her own ideas. */
 export function nextIdea(state, tools) {
   const { dice, world } = tools;
-  const calm = world.away < 4 && state.cursor.still > 6; // somebody is typing, so do not distract
+  const calm = isTyping(state, world); // so do not distract
   const seen = { ...tools, calm };
   const treat = state.props.find((p) => p.kind === 'churu');
   if (treat && (treat.held || canReach(state, treat, tools))) return { name: 'treat', plan: lickPlan(state, treat, tools) };

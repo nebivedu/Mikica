@@ -7,6 +7,7 @@ final class Desktop {
     private var windows: [[String: Any]] = []
     private var room = (top: 0.0, floor: 0.0)
     private var read = Date.distantPast
+    private var changed = Date.distantPast
 
     /// The screen with the menu bar; global window coordinates start in its top left corner.
     var screen: NSScreen? { NSScreen.screens.first }
@@ -36,9 +37,11 @@ final class Desktop {
         let frame = screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let visible = screen?.visibleFrame ?? frame
         let dragging = NSEvent.pressedMouseButtons & 1 == 1
-        let pause = resting ? 1.5 : dragging ? 0.012 : 0.4
+        let pause = dragging && !resting ? 0.012 : Date().timeIntervalSince(changed) < 1 ? 0.1 : resting ? 1.5 : 0.4 // often while something moves, so that it is clear where it goes
         if room.floor == 0 || (!covered && Date().timeIntervalSince(read) > pause) {
-            windows = Desktop.readWindows()
+            let found = Desktop.readWindows()
+            if !(found as NSArray).isEqual(to: windows) { changed = Date() }
+            windows = found
             room = (Double(frame.maxY - visible.maxY), Double(frame.maxY - visible.minY))
             read = Date()
         }
@@ -61,6 +64,7 @@ final class Desktop {
         return list.compactMap { info in
             guard (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
                   (info[kCGWindowOwnerPID as String] as? NSNumber)?.intValue != own,
+                  info[kCGWindowOwnerName as String] as? String != "WindowManager", // what Stage Manager lays over its small windows
                   ((info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1) > 0.1,
                   let id = (info[kCGWindowNumber as String] as? NSNumber)?.intValue,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,

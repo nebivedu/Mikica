@@ -1,5 +1,5 @@
 import { ALL, CATALOG, lasts, roomForKind } from './catalog.js';
-import { play, propOf, setProp } from './state.js';
+import { propOf, setProp } from './state.js';
 
 const REMEMBERED = 20; // seconds in which something put away can be brought back
 const isEaten = ({ left }) => left <= 0;
@@ -13,7 +13,7 @@ function putAway(state, gone, what) {
   const kept = gone.filter((prop) => !prop.held && !isEaten(prop) && state.grip?.what !== prop.id);
   const hung = state.props.filter((prop) => !gone.includes(prop) && kept.some(({ id }) => id === prop.tie?.to)).map(({ id, tie, x, y }) => ({ id, tie, x, y }));
   const grip = gone.some(({ id }) => id === state.grip?.what) ? null : state.grip;
-  return play({ ...state, grip, props: state.props.filter((prop) => !gone.includes(prop)), bin: kept.length ? { props: kept, hung, what, until: state.clock + REMEMBERED } : state.bin }, 'plop', 0.3);
+  return { ...state, grip, props: state.props.filter((prop) => !gone.includes(prop)), bin: kept.length ? { props: kept, hung, what, until: state.clock + REMEMBERED } : state.bin };
 }
 
 /** Takes away one of a kind: the newest, but rather one on which nothing hangs. */
@@ -41,9 +41,8 @@ export function bringBackLast(state) {
   const bin = binOf(state);
   if (!bin) return { ...state, bin: null };
   const back = { ...state, props: whatFits(state.props, bin.props), bin: null };
-  const tied = bin.hung.reduce((next, { id, tie, x, y }) => {
+  return bin.hung.reduce((next, { id, tie, x, y }) => {
     const prop = propOf(next, id);
     return prop && !prop.tie && propOf(next, tie.to) && Math.hypot(prop.x - x, prop.y - y) < 1 ? setProp(next, id, { tie }) : next;
   }, back);
-  return play(tied, 'chirp', 0.4);
 }

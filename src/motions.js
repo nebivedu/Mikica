@@ -2,6 +2,7 @@ import { clamp, lerp, smooth } from './raster.js';
 import { BELLY, BOW, CURL, DEN, DANGLE, DROP, EAT, FLOP, LOAF, REAR, SIT, SPLOOT, STAND, CROUCH, blend } from './poses.js';
 import { between, GAITS } from './gaits.js';
 import { turned } from './springs.js';
+import { scatter } from './rng.js';
 
 const TAU = Math.PI * 2;
 const wave = (t, seconds, shift = 0) => Math.sin((t / seconds + shift) * TAU);
@@ -258,13 +259,20 @@ export const LYING = new Set(['sleep', 'loaf', 'perch', 'flop', 'sploot', 'belly
 /** Motions in which eyes and head are free to follow something interesting. */
 const WATCHFUL = new Set(['stand', 'greet', 'sit', 'front', 'beg', 'loaf', 'flop', 'sploot', 'box', 'duck', 'den', 'perch', 'walk', 'trot', 'sneak', 'stalk', 'bat', 'swipe', 'belly', 'dangle', 'push', 'purrFlop', 'tailFlick']);
 
+const BLINK = { every: 5.6, long: 0.2, again: 0.36, twice: 0.18 };
+/** Whether her eyes are closed for a moment: about every six seconds, sooner or later, and sometimes twice. */
+function isBlinking(clock) {
+  const n = Math.floor(clock / BLINK.every), t = clock - n * BLINK.every - scatter(n + 0.61) * (BLINK.every - 1);
+  return (t > 0 && t < BLINK.long) || (scatter(n + 0.13) < BLINK.twice && t > BLINK.again && t < BLINK.again + BLINK.long);
+}
+
 /** Pose at time t with blinking, breathing, ear twitches and a gaze towards look {x, y in [-1, 1], near}. */
 export function poseOf(name, t, clock, context, look) {
   const pose = MOTIONS[name](t, context);
-  const blink = Math.max(now(clock, 4.7, 0.2), now(clock, 11.3, 0.22, 3)), ear = clock % 7.3;
+  const ear = clock % 7.3;
   const lively = {
     ...pose,
-    lid: Math.max(pose.lid, blink > 0.5 ? 1 : 0),
+    lid: isBlinking(clock) ? 1 : pose.lid,
     breath: pose.breath || 0.6 * wave(clock, 3.2),
     twitchR: pose.twitchR + (ear < 0.35 && name !== 'sleep' ? 0.13 * Math.sin(ear * 40) : 0),
     twitchL: pose.twitchL + (ear > 4 && ear < 4.5 && name !== 'sleep' ? 0.16 * Math.sin((ear - 4) * TAU) : 0),

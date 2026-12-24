@@ -1,8 +1,9 @@
 import { clamp, lerp } from './raster.js';
 import { follow } from './springs.js';
 import { poseOf } from './motions.js';
-import { createDice } from './rng.js';
+import { createDice, scatter } from './rng.js';
 import { FLOOR, ledgesOf, surfacesOf } from './world.js';
+import { withoutAside } from './aside.js';
 import { surfacesWith } from './things.js';
 import { climbsOf } from './climbs.js';
 import { isSlipping, slipThrough } from './hidden.js';
@@ -10,10 +11,11 @@ import { begin, sizeOf, withCat } from './state.js';
 import { passTime } from './needs.js';
 import { MARGIN, MOVES, moveCat } from './moves.js';
 import { ACTS, interrupt } from './acts.js';
-import { moveBits, moveProps, snooze } from './props.js';
+import { moveBits, moveProps } from './props.js';
 import { feelStrokes, handle, headAtPoint, trackCursor } from './touch.js';
 import { makeWay, nextIdea } from './ideas.js';
 import { greetPlan, stay } from './plans.js';
+import { bubbleRests, talk } from './talk.js';
 
 const STEPS = { ...MOVES, ...ACTS };
 const TOO_LONG = 90; // seconds after which any step except resting is given up
@@ -52,13 +54,13 @@ function welcome(state, tools) {
   const { world } = tools;
   const back = world.away < 3 && state.wasAway > LONG_AWAY;
   const seen = { ...state, wasAway: world.away < 3 && state.cat.on !== null ? 0 : Math.max(state.wasAway, world.away) };
-  return back && state.cat.on !== null && !state.grip ? interrupt(seen, 'greet', greetPlan(seen, state.cursor.x, tools)) : seen;
+  return back && state.cat.on !== null && !state.grip ? interrupt(seen, 'greet', greetPlan(seen, tools, 'back')) : seen;
 }
 
 /** Looks somewhere for a while, then quickly somewhere else, as cats do. */
 function glance(clock) {
-  const n = Math.floor(clock / 2.3), odd = (k) => { const v = Math.sin(k * 127.1) * 43758.5453; return v - Math.floor(v); };
-  return { x: 1.5 * odd(n) - 0.75, y: 0.9 * odd(n + 0.37) - 0.4, near: 0 };
+  const n = Math.floor(clock / 2.3);
+  return { x: 1.5 * scatter(n) - 0.75, y: 0.9 * scatter(n + 0.37) - 0.4, near: 0 };
 }
 
 /** What her eyes follow: toys and food first, then a cursor that is near or moving. */
@@ -102,25 +104,27 @@ export function nextDelay(state) {
   const near = Math.hypot(cursor.x - cat.x, cursor.y - cat.y + 40) < 130 * sizeOf(state) && cursor.still < 0.6;
   const lively = near || cat.motionT < BEGINNING || (!asleep && (butterfly || state.bits.length));
   const longest = lively ? LIVELY : butterfly ? FLUTTER : asleep && pose.lid > 0.98 ? (state.bits.length ? DOZING : SLOW) : CALM_PACE;
-  return clamp(BARELY / Math.max(state.stir, 0.01), FAST, longest);
+  const words = Math.max(bubbleRests(state), LIVELY); // while her bubble comes or goes it fades smoothly
+  return clamp(BARELY / Math.max(state.stir, 0.01), FAST, Math.min(longest, words));
 }
 
 const passTimeFor = (state, { dt }) => passTime(state, dt);
 /** She only holds the cursor while she is playing with it. */
 const giveBack = (state) => (state.stolen && state.plan[0]?.do !== 'steal' ? { ...state, stolen: null } : state);
-const living = [moveCat, welcome, feelStrokes, act, giveBack, slipThrough, moveBits, snooze, lookAt, animate];
+const living = [moveCat, welcome, feelStrokes, act, giveBack, slipThrough, moveBits, lookAt, animate, talk];
 
 /** One moment of Mikica's life: a new state from the old one. The old one is never changed. */
-export function step(state, world, events, dt) {
-  const dice = createDice(state.seed), size = sizeOf(state);
+export function step(before, desktop, events, dt) {
+  const [state, world] = withoutAside(before, desktop), dice = createDice(state.seed), size = sizeOf(state);
   const base = surfacesOf(world, size), ledges = ledgesOf(world, size);
   const toolsFor = ({ props }) => {
     const surfaces = surfacesWith(base, props, world, size);
     return { world, dice, dt, base, ledges, surfaces, climbs: climbsOf(props, surfaces, world, size) };
   };
-  const before = toolsFor(state);
-  const start = { ...state, clock: state.clock + dt, sounds: [], card: state.card && state.clock < state.card.until ? state.card : null };
-  const touched = events.reduce((now, event) => handle(now, event, before), trackCursor(start, before));
-  const moved = moveProps(passTimeFor(touched, before), before), tools = toolsFor(moved);
+  const first = toolsFor(state);
+  const start = { ...state, clock: state.clock + dt, card: state.card && state.clock < state.card.until ? state.card : null };
+  const waiting = state.asked && state.cat.on !== null && !state.grip ? [{ type: 'choose', id: state.asked.id }] : [];
+  const touched = [...waiting, ...events].reduce((now, event) => handle(now, event, first), trackCursor(start, first));
+  const moved = moveProps(passTimeFor(touched, first), first), tools = toolsFor(moved);
   return { ...living.reduce((now, part) => part(now, tools), moved), seed: dice.seed() };
 }

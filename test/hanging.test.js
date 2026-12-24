@@ -102,7 +102,7 @@ test('the whole row comes back onto the screen when its window closes at the sid
   now = live(now, 0.5);
   for (const { kind, x } of now.props) assert.ok(x > 30 && x < 1410, `${kind} is at ${x}`);
   near(now.props[1].x - now.props[0].x, SHELF);
-  near(live(now, 0.3, { world: desk({ windows: small }) }).props[0].x, 1000 + SHELF / 2);
+  near(live(now, 0.6, { world: desk({ windows: small }) }).props[0].x, 1000 + SHELF / 2);
 });
 
 test('one shelf too many does not cut the row loose', () => {

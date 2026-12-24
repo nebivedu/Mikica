@@ -3,7 +3,7 @@ import { isFixed, lasts, PIECES } from './catalog.js';
 import { hangOn, jointFor } from './joints.js';
 import { GRAVITY } from './moves.js';
 import { alongWith, FLOOR } from './world.js';
-import { addBit, dropProp, play, setProp, sizeOf } from './state.js';
+import { dropProp, setProp, sizeOf } from './state.js';
 import { FOOD } from './plans.js';
 import { byDepth, ownerOf, topsOf } from './things.js';
 
@@ -115,9 +115,7 @@ function flutter(state, prop, { dt, base, world, dice }) {
 }
 
 function afterLanding(state, prop) {
-  if (prop.kind === 'cup') return play(setProp(state, prop.id, { kind: 'shards', t: 0, landed: false }), 'crash', 0.6);
-  const loud = { box: 0.5, parcel: 0.5, books: 0.45, tree: 0.5, tower: 0.6, house: 0.5, steps: 0.5, yarn: 0.15, towel: 0.1, cushion: 0.12 }[prop.kind] ?? 0.25;
-  return play(setProp(state, prop.id, { landed: false }), 'plop', loud);
+  return setProp(state, prop.id, prop.kind === 'cup' ? { kind: 'shards', t: 0, landed: false } : { landed: false });
 }
 
 /** Moves everything, from the bottom up, so that a stack stays a stack. */
@@ -139,11 +137,4 @@ export function moveBits(state, { dt }) {
     ...bit, t: bit.t + dt, x: bit.x + bit.vx * dt, y: bit.y + bit.vy * dt, vy: bit.vy + bit.pull * dt,
   }));
   return { ...state, bits: bits.filter((bit) => bit.t < bit.life) };
-}
-
-/** Small z that rises from a sleeping cat. */
-export function snooze(state, { dt, dice }) {
-  if (state.cat.motion !== 'sleep' || !dice.chance(dt / 3.2)) return state;
-  const size = sizeOf(state);
-  return addBit(state, 'zed', state.cat.x + state.cat.facing * 22 * size, state.cat.y - 26 * size, { vx: state.cat.facing * 4, vy: -11, life: 2.6 });
 }

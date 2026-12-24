@@ -11,12 +11,15 @@ const C = {
   u: pack(228, 140, 98), q: pack(198, 102, 64), Q: pack(152, 72, 46), e: pack(92, 158, 84), E: pack(56, 112, 58), c: pack(150, 220, 246), m: pack(221, 196, 208), v: pack(176, 130, 220), V: pack(126, 84, 176),
 };
 
+/** Colours of the small button that puts something away, the pink of her hearts. */
+const BUTTON = { o: pack(74, 26, 48), p: pack(226, 85, 124), l: pack(255, 179, 198), d: pack(185, 58, 96), w: pack(255, 246, 248) };
+
 /** Turns rows of letters into a dot image {w, h, dots}; a point is transparent. */
-function art(text) {
+function art(text, colors = C) {
   const rows = text.trim().split('\n').map((row) => row.trim());
   const [h, w] = [rows.length, Math.max(...rows.map((row) => row.length))];
   const dots = new Uint32Array(w * h);
-  rows.forEach((row, y) => [...row].forEach((letter, x) => { dots[y * w + x] = C[letter] ?? 0; }));
+  rows.forEach((row, y) => [...row].forEach((letter, x) => { dots[y * w + x] = colors[letter] ?? 0; }));
   return { w, h, dots };
 }
 
@@ -270,14 +273,6 @@ export const ART = Object.freeze({
     .krrRk.
     ..kRk..
     ...k...`),
-  zed: art(`
-    kkkkkkk
-    kwwwwwk
-    kkkkwwk
-    .kkwwk.
-    kkwwkkk
-    kwwwwwk
-    kkkkkkk`),
   music: art(`
     ..kkkkk
     ..kvvvk
@@ -286,23 +281,6 @@ export const ART = Object.freeze({
     kkvkvvk
     kvvkkkk
     kkkk...`),
-  alert: art(`
-    kkkk
-    kyyk
-    kyyk
-    kyyk
-    kkkk
-    kyyk
-    kkkk`),
-  puzzled: art(`
-    .kkkkk.
-    kcwcwck
-    kckkkck
-    .kkkcck
-    ..kcck.
-    ..kkkk.
-    ..kck..
-    ..kkk..`),
   spark: art(`
     ..y..
     .yYy.
@@ -361,6 +339,18 @@ export const ART = Object.freeze({
     ......kQQQQQQQk........
     .......kkkkkkk.........`),
   parcel, books, cushion, tree, ...COURSE_ART,
+  minus: art(`
+    ...ooooo...
+    ..ooppppo..
+    .oplpppppo.
+    opllppppppo
+    opppppppppo
+    opwwwwwwwpo
+    opppppppppo
+    oppppppppdo
+    .oppppppdo.
+    ..opppddo..
+    ...ooooo...`, BUTTON),
   heartFull: art(`
     .kk.kk.
     kprkrrk
@@ -385,22 +375,6 @@ export const ART = Object.freeze({
     .kmmmk.
     ..kmk..
     ...k...`),
-  soundOn: art(`
-    ....k...k.
-    ...kk.k..k
-    kkkkk..k.k
-    kkkkk..k.k
-    kkkkk..k.k
-    ...kk.k..k
-    ....k...k.`),
-  soundOff: art(`
-    ....k.....
-    ...kk.r..r
-    kkkkk..rr.
-    kkkkk..rr.
-    kkkkk..rr.
-    ...kk.r..r
-    ....k.....`),
   ...Object.fromEntries(Array.from({ length: BOWL_FRAMES }, (_, n) => [`fishbowl${n}`, fishbowl(n)])),
   towelBack: towel(false),
   towelFront: towel(true),

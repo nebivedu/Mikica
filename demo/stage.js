@@ -8,7 +8,7 @@ const inside = (spans, t) => (Array.isArray(spans?.[0]) ? spans : spans ? [spans
 export function openStage(Mikica, scene, { lang = 'en' } = {}) {
   const h = scene.high ?? HIGH, w = scene.wide ?? h * SHAPE, floor = h - 16;
   const saved = JSON.stringify({
-    at: 0, needs: scene.needs ?? { food: 0.6, energy: 0.8, fun: 0.6, love: 0.7 }, settings: { lang, voice: 'often' },
+    at: 0, needs: scene.needs ?? { food: 0.6, energy: 0.8, fun: 0.6, love: 0.7 }, settings: { lang, voice: 'chatty' },
     things: (scene.things ?? []).map(([kind, x, y]) => ({ kind, x, y })),
   });
   let t = -(scene.lead ?? LEAD), cursor = { x: -500, y: -500 }, down = false;
@@ -32,9 +32,9 @@ export function openStage(Mikica, scene, { lang = 'en' } = {}) {
   const world = () => ({ w, h, top: 0, floor, cursor, pressed: down || inside(scene.clicks?.map((at) => [at, at + 0.08]), t), tug: 0, away: 5, hour: 14, windows: windowsAt(t) });
   const cat = Mikica.create({ world: world(), seed: scene.seed ?? 7, saved, now: 0, notes: ['You are my favourite human.'] });
 
-  /** Where the hand is now: it moves smoothly from one place to the next, and places can be on her. */
+  /** Where the hand is now. She was called a moment ago when it points at the window she should be on. Later it moves smoothly from one place to the next, and places can be on her. */
   function hand() {
-    if (scene.onto && t < 0) { const box = windowsAt(t).find(({ id }) => id === scene.onto); return { x: box.x + box.w * 0.45, y: box.y - 20 }; }
+    if (scene.onto && t > -3.8 && t < 0) { const box = windowsAt(t).find(({ id }) => id === scene.onto); return { x: box.x + box.w * 0.45, y: box.y - 20 }; }
     if (!scene.cursor || t < 0) return { x: -500, y: -500 };
     const her = cat.status();
     const place = ([, a, b, c]) => {

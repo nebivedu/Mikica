@@ -158,11 +158,11 @@ function inward(prop, others, world, size) {
   return Math.max(0, -x0) - Math.max(0, x1 - world.w);
 }
 
-/** Fixed pieces: they follow what they hang on. Without it they stay where they are, and wait for their window to come back. */
+/** Fixed pieces: they follow what they hang on. Without it they stay where they are, and wait for their window to come back; they cannot be seen while it is put aside. */
 export function hangOn(prop, others, world, size) {
-  const lost = onWindow(prop.tie) && !world.windows.some(({ id }) => id === prop.tie.to);
-  const tie = atSide(prop, (lost && tieFound(prop, others, world, size)) || prop.tie, others, world), place = tie && placeOf(prop.kind, tie, others, world, size), still = { on: 'air', vx: 0, vy: 0 };
-  if (place) return { ...place, ...still, tie, hidden: covered(world, windowOf(tie, others), eyeOf(prop.kind, { ...place, tie }, size)) };
+  const lost = onWindow(prop.tie) && !world.windows.some(({ id }) => id === prop.tie.to), base = windowOf(prop.tie, others);
+  const tie = atSide(prop, (lost && !world.aside.includes(prop.tie.to) && tieFound(prop, others, world, size)) || prop.tie, others, world), place = tie && placeOf(prop.kind, tie, others, world, size), still = { on: 'air', vx: 0, vy: 0 };
+  if (place) return { ...place, ...still, tie, hidden: world.stowed.includes(base) || covered(world, windowOf(tie, others), eyeOf(prop.kind, { ...place, tie }, size)) };
   const y = clamp(prop.y, world.top + LOOSE * size, world.floor), high = prop.high && Math.min(prop.high, Math.max(SHORTEST, Math.floor((y - world.top) / size))); // she may have got bigger in the meantime
-  return { ...still, x: prop.x + inward(prop, others, world, size), y, high, hidden: false, tie: lost ? prop.tie : null };
+  return { ...still, x: prop.x + inward(prop, others, world, size), y, high, hidden: world.stowed.includes(base), tie: lost ? prop.tie : null };
 }

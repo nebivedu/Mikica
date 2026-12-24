@@ -10,11 +10,13 @@ import { ownerOf } from './things.js';
 import { sizeOf } from './state.js';
 import { mouthAt } from './plans.js';
 import { isEmptyBowl } from './props.js';
+import { bubbleArt, bubbleTail } from './bubble.js';
+import { bubbleNow } from './talk.js';
 
 const PLACES = new Set(POSE_KEYS.filter((key) => /[XYR]$|^arch$|Length$|Floor$/.test(key) && !/^gaze|^patch|^twitch/.test(key)));
 const BIG = /^(box|towel|cushion|tree|plant|fishbowl|books|parcel|post|tower|house|steps|shelf|bridge|scratcher|hammock|tunnel|hoop)-/; // she can be in, on or before them, so she is touched first
 const TOUCHABLE = new Set(['yarn', 'mouse', 'note', 'rose', 'leaf', 'fish', 'chicken', 'shrimp', 'kibble', 'water', 'catnip', 'churu', 'feather']);
-const HELD_Z = 14, NEAR = 3; // dots around small things that still count as touching them
+const HELD_Z = 14, BUBBLE_Z = 17, NEAR = 3; // dots around small things that still count as touching them
 
 /** Rounded pose: while it stays the same, her picture does not have to be drawn again. */
 const keyOf = (pose, facing) => POSE_KEYS.map((key) => Math.round(pose[key] * (PLACES.has(key) ? 3 : 24))).join() + facing;
@@ -102,6 +104,17 @@ export function createScene() {
     }
   };
 
+  /** Her speech bubble and the tail that points to her. */
+  const bubbleSprites = (state) => {
+    const now = bubbleNow(state);
+    if (!now) return [];
+    const { text, look, under, dot, opacity } = now, words = `say:${look}:${text}`, tail = `tail:${look}${under ? ':under' : ''}`;
+    if (!pictures.has(words)) pictures.set(words, bubbleArt(text, look));
+    if (!pictures.has(tail)) pictures.set(tail, bubbleTail(look, under));
+    return [['say', words, now.box, BUBBLE_Z], ['say:tail', tail, now.tail, BUBBLE_Z + 1]]
+      .map(([id, art, at, z]) => ({ id, art, ...at, w: pictures.get(art).w, h: pictures.get(art).h, scale: dot, z, opacity }));
+  };
+
   /** All pictures on the screen, positions of their top left corners in points. */
   const sprites = (state) => {
     const { cat } = state, size = sizeOf(state), middle = sideOf(state) > 0 ? CAT_X : CAT_W - CAT_X;
@@ -111,7 +124,7 @@ export function createScene() {
     const mouth = mouthAt(state);
     const carried = cat.carry ? [sprite(state, 'carry', picture(cat.carry), mouth.x, mouth.y, 11, { anchor: 'middle' })] : [];
     const bits = state.bits.map((bit) => sprite(state, bit.id, bit.kind, bit.x, bit.y, 16, { anchor: 'middle', opacity: Math.min(1, (bit.life - bit.t) * 3) }));
-    last = [her, ...carried, ...state.props.flatMap((prop) => propSprites(state, prop)), ...bits];
+    last = [her, ...carried, ...state.props.flatMap((prop) => propSprites(state, prop)), ...bits, ...bubbleSprites(state)];
     return last;
   };
 

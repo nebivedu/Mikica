@@ -149,3 +149,58 @@ test('the minus is a small picture in the dots of her hearts', () => {
   const size = create({ world: desk(), seed: 4 }).picture('minus');
   assert.deepEqual(size, { w: 11, h: 11 });
 });
+
+test('her bubble is never under the floor or on her, however she is carried or falls', () => {
+  const wide = [box({ x: 200, y: 40, w: 1000, h: 600 })], up = { x: 700, y: 79, on: 'w', left: 200, right: 1200, low: true };
+  const bottom = ({ bubble }) => bubble.box.y + bubbleArt(bubble.text, bubble.look).h * 1.5;
+  for (const floor of [900, FLOOR_Y]) {
+    const falls = said(placed(up), 4, { world: (_, n) => desk({ floor, windows: n < 20 ? wide : [] }), events: choose('ask.speak') });
+    assert.ok(falls.length);
+    live(placed(up), 4, { world: (_, n) => desk({ floor, windows: n < 20 ? wide : [] }), events: choose('ask.speak'), each: (now) => assert.ok(!now.bubble || bottom(now) <= floor, `it ends at ${now.bubble && bottom(now)}`) });
+  }
+  const hand = (_, n) => handAt(700, Math.max(70, 780 - n * 20), [], { pressed: true });
+  live(placed(), 3, { world: hand, events: [{ type: 'down', x: 700, y: 780, target: 'cat' }], each: (now, n) => {
+    if (n > 60 && now.bubble) assert.ok(bottom(now) < now.cat.y - 40 || now.bubble.box.y >= now.cat.y - 4, `it lies on her: ${now.bubble.box.y} to ${bottom(now)}, her feet are at ${now.cat.y}`);
+  } });
+});
+
+test('a bubble does not jump up and down where there is just enough room for it', () => {
+  let flips = 0, was = null;
+  live(placed(), 8, { world: (_, n) => handAt(700, 90 + 5 * Math.sin(n / 4), [], { pressed: true }), events: [{ type: 'down', x: 700, y: 780, target: 'cat' }, ...choose('ask.speak')], each: ({ bubble, clock }) => {
+    if (clock > 2 && was && bubble?.since === was.since && bubble.under !== was.under) flips += 1;
+    was = bubble;
+  } });
+  assert.ok(flips <= 1, `${flips} times`);
+});
+
+test('in a long nap she snores in many ways and at uneven times', () => {
+  for (const seed of [1, 2, 3]) {
+    const nap = (voice) => { const start = doing(placed({ motion: 'sleep' }, seed), stay('sleep', 900)); return said({ ...start, settings: { ...start.settings, voice } }, 420).filter(({ topic }) => topic === 'snore'); };
+    assert.ok(nap('quiet').length > 1, `rarely means never with ${seed}`);
+    const all = nap('normal'), pauses = new Set(all.slice(1).map(({ since }, n) => Math.round(since - all[n].since)));
+    assert.ok(new Set(all.map(({ text }) => text)).size >= 3 && pauses.size >= 3, `with ${seed}: ${all.map(({ text }) => text)} after ${[...pauses]}`);
+  }
+});
+
+test('what she says can be read before she says something else', () => {
+  for (const id of ['play.yarn', 'play.mouse']) {
+    const all = said({ ...placed(), nextMeow: 0 }, 6, { events: choose(id) });
+    assert.equal(all[0].topic, 'news');
+    assert.ok(!all[1] || all[1].since - all[0].since >= 0.95, `${all[1]?.topic} after ${all[1]?.since - all[0].since} s`);
+  }
+  const lift = (_, n) => handAt(700, 780 - Math.min(n * 6, 300), [], { pressed: true });
+  const quick = said(live(placed(), 0.2, { events: choose('ask.speak') }), 1, { world: lift, events: [{ type: 'down', x: 700, y: 780, target: 'cat' }] });
+  assert.ok(quick.some(({ topic }) => topic === 'lifted'), 'lifted up she says so at once');
+});
+
+test('somebody who comes back is greeted in words, also when only the keys were used', () => {
+  const alone = live(placed(), 9, { world: desk({ away: 1200 }) });
+  assert.ok(topics(alone, 12, { world: desk({ away: 0 }) }).has('back'));
+});
+
+test('asked to meow while a note is open she closes it and meows', () => {
+  const reading = live(placed(), 3, { events: choose('note') });
+  assert.ok(reading.card);
+  const now = live(reading, 1, { events: choose('ask.speak'), until: (s) => s.bubble });
+  assert.equal(now.card, null);
+});

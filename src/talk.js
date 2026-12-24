@@ -21,7 +21,10 @@ const WHILE = Object.freeze({
 const FIRST = 0.4, FIRST_SNORE = 3; // seconds into a movement before she says something about it
 const BREATHER = 0.7;               // seconds without a bubble before she says something just by herself
 const IN = 0.12, OUT = 0.25;        // seconds in which a bubble comes and goes
+const READ = 1;                     // seconds she leaves a bubble before she says something else
+const URGENT = Object.freeze(['lifted', 'offended', 'woken', 'steal']); // what cannot wait for that
 const LEASH = 2.5;                  // dots she may move under a bubble before it follows, so that it does not tremble
+const FLIPS = 10;                   // dots more or less room over her than a bubble needs before it changes sides
 const OVER_HEAD = 20;               // dots from the middle of her head to above her ears
 const FINEST = 1.5;                 // points; smaller dots nobody can read
 
@@ -42,9 +45,14 @@ function goalOfBubble(state, under) {
   return under ? { x: head.x, y: state.cat.y + 5 * sizeOf(state) } : head;
 }
 
-/** Keeps the bubble at her head without following every breath. */
-function carried(state) {
-  const { bubble } = state, goal = goalOfBubble(state, bubble.under), far = Math.hypot(goal.x - bubble.x, goal.y - bubble.y), slack = LEASH * sizeOf(state);
+/** Points of room left over a bubble above her head. */
+const roomLeft = (state, line, { top }) => goalOfBubble(state, false).y - roomOver(line, bubbleDot(state)) - top;
+
+/** Keeps the bubble at her head without following every breath, and on the side of her where there is room. */
+function carried(state, world) {
+  const { bubble } = state, left = roomLeft(state, bubble, world), slackness = FLIPS * bubbleDot(state), under = bubble.under ? left < slackness : left < -slackness;
+  if (under !== bubble.under) return { ...state, bubble: { ...bubble, under, ...goalOfBubble(state, under) } };
+  const goal = goalOfBubble(state, under), far = Math.hypot(goal.x - bubble.x, goal.y - bubble.y), slack = LEASH * sizeOf(state);
   if (far <= slack) return state;
   const f = 1 - slack / far;
   return { ...state, bubble: { ...bubble, x: bubble.x + (goal.x - bubble.x) * f, y: bubble.y + (goal.y - bubble.y) * f } };
@@ -63,8 +71,8 @@ function hum(state) {
 
 function speak(state, topic, { world, dice }) {
   const { look, [state.settings.lang]: lines } = SAYS[topic], last = state.said[topic];
-  const text = dice.pick(lines.filter((line) => line !== last)), dot = bubbleDot(state), { clock } = state;
-  const under = goalOfBubble(state, false).y - roomOver({ text, look }, dot) < world.top;
+  const text = dice.pick(lines.filter((line) => line !== last)), { clock } = state;
+  const under = roomLeft(state, { text, look }, world) < 0;
   const bubble = { topic, text, look, under, ...goalOfBubble(state, under), since: clock, until: clock + lastsFor(text) };
   return { ...state, bubble, said: { ...state.said, [topic]: text } };
 }
@@ -79,11 +87,12 @@ function mayBe(state, topic, { dice }) {
 /** What she was asked to say or what just happened comes first, then what she does. */
 function talked(before, tools) {
   const { world } = tools, { cat, wish } = before;
-  const state = before.wish ? { ...before, wish: null } : before;
+  const state = wish ? { ...before, wish: null, card: wish.asked ? null : before.card } : before;
   if (state.card || cat.x < 0 || cat.x > world.w || cat.y < world.top) return state.bubble ? { ...state, bubble: null } : state;
-  const shown = state.bubble && state.clock < state.bubble.until ? carried(state) : state.bubble ? { ...state, bubble: null, spokeAt: state.clock } : state;
+  const shown = state.bubble && state.clock < state.bubble.until ? carried(state, world) : state.bubble ? { ...state, bubble: null, spokeAt: state.clock } : state;
   if (wish?.asked) return speak(shown, wish.topic, tools);
-  if (!TALKATIVE[state.settings.voice] || isTyping(state, world) || world.away > NOBODY) return shown;
+  if (!TALKATIVE[state.settings.voice] || (isTyping(state, world) && wish?.topic !== 'back') || world.away > NOBODY) return shown;
+  if (wish && shown.bubble && state.clock - shown.bubble.since < READ && !URGENT.includes(wish.topic)) return { ...shown, wish };
   const topic = wish?.topic ?? (shown.bubble || state.clock - state.spokeAt < BREATHER ? undefined : hum(state));
   if (!topic || state.clock < (state.hush[topic] ?? 0)) return shown;
   const [next, says] = mayBe(shown, topic, tools);
@@ -92,7 +101,7 @@ function talked(before, tools) {
 
 /** Her speech bubble at this moment, and where on the screen it is. */
 export function talk(before, { world }) {
-  const tools = { world, dice: createDice(before.seed + before.count + 1) }; // dice of its own: how much she talks does not change what she does
+  const tools = { world, dice: createDice(before.seed + before.count + Math.round(before.clock * 1000)) }; // dice of its own: how much she talks does not change what she does
   const state = talked(before, tools), { bubble } = state;
   return bubble ? { ...state, bubble: { ...bubble, ...placeBubble(bubble, world, bubbleDot(state)) } } : state;
 }

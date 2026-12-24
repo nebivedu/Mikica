@@ -104,8 +104,8 @@ export function nextDelay(state) {
   const near = Math.hypot(cursor.x - cat.x, cursor.y - cat.y + 40) < 130 * sizeOf(state) && cursor.still < 0.6;
   const lively = near || cat.motionT < BEGINNING || (!asleep && (butterfly || state.bits.length));
   const longest = lively ? LIVELY : butterfly ? FLUTTER : asleep && pose.lid > 0.98 ? (state.bits.length ? DOZING : SLOW) : CALM_PACE;
-  const words = bubbleRests(state); // while her bubble comes or goes it fades smoothly
-  return clamp(Math.min(BARELY / Math.max(state.stir, 0.01), words || LIVELY), FAST, Math.min(longest, Math.max(words, LIVELY)));
+  const words = Math.max(bubbleRests(state), LIVELY); // while her bubble comes or goes it fades smoothly
+  return clamp(BARELY / Math.max(state.stir, 0.01), FAST, Math.min(longest, words));
 }
 
 const passTimeFor = (state, { dt }) => passTime(state, dt);

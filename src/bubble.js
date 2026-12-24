@@ -60,11 +60,11 @@ const FROM_SIDE = 3; // points a bubble keeps from the sides of the screen
 /** How much room a bubble needs above the place it points to, in points. */
 export const roomOver = ({ text, look }, dot) => (sizeFor(text, look).h + TAILS[look].rows.length - TAILS[look].over) * dot + FROM_SIDE;
 
-/** Corners of the bubble and of its tail, which points to {x, y} from above or, when there is no room, from below. */
+/** Corners of the bubble and of its tail, which points to {x, y} from above or, when there is no room, from below. Never below the floor. */
 export function placeBubble({ text, look, x, y, under }, world, dot) {
   const { w, h } = sizeFor(text, look), { rows, over } = TAILS[look], [wide, high] = [rows[0].length, rows.length - over];
   const left = clamp(x - (w * dot) / 2, FROM_SIDE, Math.max(FROM_SIDE, world.w - w * dot - FROM_SIDE));
-  const top = Math.max(world.top + FROM_SIDE, under ? y + high * dot : y - (high + h) * dot), edge = (look === 'shout' ? CORNER + 2 : CORNER) * dot;
+  const top = Math.max(world.top + FROM_SIDE, Math.min(world.floor - h * dot, under ? y + high * dot : y - (high + h) * dot)), edge = (look === 'shout' ? CORNER + 2 : CORNER) * dot;
   return {
     box: { x: left, y: top },
     tail: { x: clamp(x - (wide * dot) / 2, left + edge, left + (w - wide) * dot - edge), y: under ? top - high * dot : top + (h - over) * dot },

@@ -27,7 +27,7 @@ test('a scratcher is exactly as high as the side of its window', () => {
 
 test('it stays as high as the window when the window is resized, moved or closed', () => {
   const now = put(placed(), 'scratcher', 1010, 640, [box()]), { id } = now.props[0];
-  const other = live(now, 0.2, { world: desk({ windows: [box({ x: 250, y: 380, w: 800, h: 410 })] }) }), mat = drawnFrom(other, id);
+  const other = live(now, 0.6, { world: desk({ windows: [box({ x: 250, y: 380, w: 800, h: 410 })] }) }), mat = drawnFrom(other, id);
   near(mat.top, 380); near(mat.end, 790); near(mat.x, 1050 + 9);
   const closed = drawnFrom(live(other, 0.5), id);
   near(closed.top, 380); near(closed.end, 790);

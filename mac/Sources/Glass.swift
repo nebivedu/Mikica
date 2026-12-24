@@ -98,18 +98,17 @@ class HoverButton: NSButton {
     override func drawFocusRingMask() { shape.fill() }
 }
 
-/// A pill of clear glass with a word, a symbol or one of her pictures on it.
+/// A pill of clear glass with a word on it, perhaps after a symbol.
 final class GlassButton: HoverButton {
     static let height: CGFloat = 32 // with room for its shadow
-    var picture: CGImage?
     var symbol: String?
     var isMain = false
 
     private var words: NSAttributedString {
-        NSAttributedString(string: picture == nil ? title : "", attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: isMain ? NSColor.white : Paint.ink])
+        NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: isMain ? NSColor.white : Paint.ink])
     }
     /// As wide as its word needs.
-    var room: CGFloat { picture != nil ? GlassButton.height : ceil(words.size().width) + 28 + (symbol == nil ? 0 : 19) }
+    var room: CGFloat { ceil(words.size().width) + 28 + (symbol == nil ? 0 : 19) }
     override var shape: NSBezierPath { let box = bounds.insetBy(dx: 2, dy: 2); return NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2) }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -128,7 +127,6 @@ final class GlassButton: HoverButton {
         sheen?.draw(in: shape, angle: 90)
         NSColor(white: 1, alpha: isMain ? 0.5 : 0.9).setStroke()
         shape.stroke()
-        if let picture { return Tile.draw(picture, in: bounds.insetBy(dx: 6, dy: 9)) }
         let size = words.size()
         var x = ((bounds.width - size.width - (symbol == nil ? 0 : 19)) / 2).rounded()
         if let symbol, let image = Glass.symbol(symbol, size: 12, color: isMain ? .white : Paint.ink) {

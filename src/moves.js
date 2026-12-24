@@ -28,7 +28,8 @@ const FALLING = [{ do: 'air' }, { do: 'stay', motion: 'land', secs: 0.36 }];
 /** The surface under her; the floor goes on past the sides of the screen, where she fetches her gifts. */
 export const standingOn = ({ cat }, { surfaces }) => surfaceUnder(surfaces, cat.on, cat.x) ?? (cat.on === FLOOR ? surfaces[0] : undefined);
 const isHeld = (state) => state.grip?.what === 'cat' && state.grip.moved;
-const loseHold = (state) => begin(setMotion(withCat(state, { on: null, aim: null, wall: null, grab: null, low: false, vx: 0, vy: 0, speed: 0 }), 'drop'), 'fall', FALLING);
+/** The window under her is gone, or its side. Called somewhere she goes there after all, once she has landed. */
+const loseHold = (state) => begin(setMotion(withCat(state.doing === 'come' ? { ...state, asked: { id: 'ask.come', from: state.plan[0]?.from } } : state, { on: null, aim: null, wall: null, grab: null, low: false, vx: 0, vy: 0, speed: 0 }), 'drop'), 'fall', FALLING);
 
 /** When a window goes past the side of the screen she stays on the part that can be seen. */
 function onScreen(x, { thing, left, right }, { w }, margin) {

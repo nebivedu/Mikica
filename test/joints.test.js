@@ -22,7 +22,7 @@ test('a shelf clicks onto the side of a window and goes with it, also when the w
   const now = put(placed(), 'shelf', 1000 + 50, 640, [box()]), shelf = last(now);
   near(shelf.x, 1000 + SHELF / 2);
   assert.equal(shelf.tie.to, 'w');
-  const after = live(now, 0.2, { world: desk({ windows: [box({ x: 280, y: 450, w: 760 })] }) });
+  const after = live(now, 0.6, { world: desk({ windows: [box({ x: 280, y: 450, w: 760 })] }) });
   near(last(after).x, 1040 + SHELF / 2);
   near(last(after).y, shelf.y - 50);
 });

@@ -70,3 +70,9 @@ test('asked twice, she does what she was asked last', () => {
   const twice = live(live(jumping(), 0.05, { events: choose('ask.belly') }), 4, { events: choose('ask.sit'), until: (s) => ['sit', 'belly'].includes(s.doing) });
   assert.equal(twice.doing, 'sit');
 });
+
+test('she still comes when the window under her closes while she waits', () => {
+  const windows = [box({ x: 400, y: 560, w: 500, h: 240 })], start = placed({ x: 700, y: 560, on: 'w', left: 400, right: 900 });
+  const there = live(start, 14, { world: (_, n) => (n < 15 ? handAt(1200, 300, windows) : handAt(n < 60 ? 1200 : 200, n < 60 ? 300 : 760)), events: choose('ask.come'), until: (s) => s.bubble?.topic === 'greet' });
+  assert.ok(Math.abs(there.cat.x - 200) < 70, `she greets at ${there.cat.x}`);
+});

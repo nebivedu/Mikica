@@ -30,7 +30,7 @@ const SL = {
   away: (what) => `Pospravi eno: ${what}`, gone: (what) => `Pospravljeno: ${what}`, allGone: 'Vse pospravljeno', pageGone: 'Pospravljeno', undo: 'Vrni', putDown: 'Klikni kamorkoli in odložiš.', clearPage: 'Pospravi to', clearAll: 'Pospravi vse',
   ask: 'Prosi jo', come: 'Pridi sem', sit: 'Sedi', sleep: 'Spat', belly: 'Trebušček', zoomies: 'Divjaj!', speak: 'Mijav', gift: 'Prinesi darilo',
   note: 'Preberi listek', size: 'Velikost', small: 'Majhna', medium: 'Srednja', large: 'Velika',
-  voice: 'Oblački', off: 'Nikoli', quiet: 'Redko', normal: 'Običajno', chatty: 'Pogosto',
+  voice: 'Govorni oblački', off: 'Nikoli', quiet: 'Redko', normal: 'Običajno', chatty: 'Pogosto',
   of: 'od', lang: 'Jezik',
   notes: 'Uredi listke …', hide: 'Skrij za zdaj', show: 'Pokaži Mikico', login: 'Zaženi ob zagonu Maca', quit: 'Zapri Mikico',
   settings: 'Nastavitve', grab: 'Sme zgrabiti kazalec miške', hint: 'Klikni in ji daj ali povleci, kamor želiš.',

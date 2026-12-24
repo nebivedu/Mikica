@@ -44,9 +44,9 @@ say "$(sw_vers -productVersion) $(uname -m), $(sysctl -n hw.ncpu) cores, $(( $(s
 hand can | tee -a "$out/story.txt"
 read -r W H scale < <(hand size); say "The Mac's own screen: $W x $H, $scale pixels per point"
 if [ "$scale" != 2 ] && [ -x "$RUNNER_TEMP/screen" ]; then
-  "$RUNNER_TEMP/screen" 1440 900 > "$out/screen.txt" 2>&1 & screen=$!; sleep 7; cat "$out/screen.txt"; hand can | tee -a "$out/story.txt"
+  "$RUNNER_TEMP/screen" 1470 956 > "$out/screen.txt" 2>&1 & screen=$!; sleep 7; cat "$out/screen.txt"; hand can | tee -a "$out/story.txt"
   read -r W H scale < <(hand size); lim 12 screencapture -x "$out/00-screen.png"; say "Now: $W x $H, $scale pixels per point, picture $(sips -g pixelWidth "$out/00-screen.png" 2>/dev/null | tail -1)"
-  if [ "$W" != 1440 ] || [ ! -s "$out/00-screen.png" ]; then kill $screen; sleep 3; read -r W H scale < <(hand size); say "Back to the Mac's own screen: $W x $H"; fi
+  if [ "$W" != 1470 ] || [ ! -s "$out/00-screen.png" ]; then kill $screen; sleep 3; read -r W H scale < <(hand size); say "Back to the Mac's own screen: $W x $H"; fi
 fi
 defaults write -g NSQuitAlwaysKeepsWindows -bool false
 defaults write com.apple.dock tilesize -int 48; defaults write com.apple.dock show-recents -bool false; killall Dock; sleep 3

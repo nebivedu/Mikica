@@ -123,7 +123,7 @@ final class App: NSObject, NSApplicationDelegate {
     private func noteForTests(late: Double, since: Double, thought: Double, next: Double) {
         guard let watch, let engine else { return }
         let (x, y, motion, on, doing) = engine.whereabouts()
-        watch.note(late: late, spent: ProcessInfo.processInfo.systemUptime - since, thought: thought, next: next, cat: "\(x),\(y),\(motion),\(on),\(doing)", visible: stage.isVisible, holding: holding)
+        watch.note(late: late, spent: ProcessInfo.processInfo.systemUptime - since, thought: thought, scripted: engine.scripted, next: next, cat: "\(x),\(y),\(motion),\(on),\(doing)", visible: stage.isVisible, holding: holding)
         let bar = status?.button?.window?.frame ?? .zero, panel = care?.frame ?? .zero, high = desktop.screen?.frame.maxY ?? 0
         watch.now("""
         cat \(x) \(y) \(motion) \(on) \(doing)

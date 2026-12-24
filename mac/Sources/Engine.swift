@@ -35,6 +35,7 @@ final class Engine {
     private let cat: JSValue
     private let report: (String) -> Void
     private(set) var errors = 0
+    private(set) var scripted = 0.0 // seconds the script itself took for the last picture, for tests
 
     init?(script: String, options: [String: Any], report: @escaping (String) -> Void) {
         guard let context = JSContext() else { return nil }
@@ -60,7 +61,9 @@ final class Engine {
     }
 
     func tick(world: [String: Any], seconds: Double) -> Moment? {
-        guard let raw = cat.invokeMethod("tick", withArguments: [world, seconds])?.toDictionary() else { return nil }
+        let from = ProcessInfo.processInfo.systemUptime, answer = cat.invokeMethod("tick", withArguments: [world, seconds])
+        scripted = ProcessInfo.processInfo.systemUptime - from
+        guard let raw = answer?.toDictionary() else { return nil }
         let sprites = (raw["sprites"] as? [[String: Any]] ?? []).compactMap(Engine.sprite)
         guard !sprites.isEmpty else { return nil }
         let sounds = (raw["sounds"] as? [[String: Any]] ?? []).compactMap { item -> (name: String, volume: Float)? in

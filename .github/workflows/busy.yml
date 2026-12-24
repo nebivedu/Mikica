@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15-intel, macos-26-intel, macos-15, macos-26]
+        mac: [macos-15, macos-26] # Apple chips only, like the MacBook Air she lives on
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
@@ -21,7 +21,7 @@ jobs:
       - name: Build
         run: node tools/build.mjs && bash mac/build.sh
       - name: A day at the desk
-        run: bash tools/busy/again.sh
+        run: bash tools/busy/speed.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:

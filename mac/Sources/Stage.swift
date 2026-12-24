@@ -29,6 +29,7 @@ final class Stage {
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        if CommandLine.arguments.contains("--trial-full") { panel.collectionBehavior.insert(.fullScreenNone) } // a trial: stay away from full screen apps
         return panel
     }
 

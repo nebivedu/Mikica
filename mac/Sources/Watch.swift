@@ -24,8 +24,8 @@ final class Watch {
     }
 
     /// late: how long after its time the picture came; spent: how long it took to make; next: when the next one is wanted. In milliseconds. thought: the part of spent before drawing.
-    func note(late: Double, spent: Double, thought: Double, next: Double, cat: String, visible: Bool, holding: Bool) {
-        let line = String(format: "%.4f,%.1f,%.1f,%.1f,%@,%d,%d,%.1f\n", Date().timeIntervalSince1970, late * 1000, spent * 1000, next * 1000, cat, visible ? 1 : 0, holding ? 1 : 0, thought * 1000)
+    func note(late: Double, spent: Double, thought: Double, scripted: Double, next: Double, cat: String, visible: Bool, holding: Bool) {
+        let line = String(format: "%.4f,%.1f,%.1f,%.1f,%@,%d,%d,%.1f,%.2f\n", Date().timeIntervalSince1970, late * 1000, spent * 1000, next * 1000, cat, visible ? 1 : 0, holding ? 1 : 0, thought * 1000, scripted * 1000)
         try? ticks.write(contentsOf: Data(line.utf8))
     }
 
